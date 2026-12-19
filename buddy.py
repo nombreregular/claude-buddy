@@ -32,6 +32,7 @@ from buddy_backlight import DEFAULT_NIGHT_LEVEL, FLOOR, Backlight
 from buddy_closet import CLOSET_DIRNAME, DEFAULT_EVERY_H, MAX_EVERY_H, MIN_EVERY_H, Closet
 from buddy_core import Approval, ApprovalBroker, BuddyCore
 from buddy_desk import DeskPanel, start_desk
+from buddy_ha import PermissionLight, start_light
 from buddy_hermes import DEFAULT_PORT as HERMES_DEFAULT_PORT
 from buddy_hermes import MIN_TOKEN_CHARS, TOKEN_ENV, HermesServer
 from buddy_i18n import DEFAULT_LANG, parse_lang
@@ -403,6 +404,7 @@ async def run_daemon(args: argparse.Namespace) -> int:
     screen: Optional[UIServer] = None
     hermes: Optional[HermesServer] = None
     desk: Optional[DeskPanel] = None
+    light: Optional[PermissionLight] = None
     try:
         screen = await start_screen(args, hub, term)
         if screen is None:  # no page (--no-ui, or its port is taken): nothing to dim and nothing to tap the panel awake with
@@ -422,6 +424,7 @@ async def run_daemon(args: argparse.Namespace) -> int:
                 hub.attach_desk(desk)
         elif args.desk not in (None, "off", "auto"):
             term.say("Escritorio apagado: sin pantalla no hay dónde tocar los botones", "33")
+        light = start_light(args.ha or "auto", args.night, term.broker, hub.in_window, term.say)
         if not use_keys:
             if screen is not None:
                 term.say("Sin teclado: los pedidos de aprobación se responden en la pantalla táctil", "2")
@@ -460,6 +463,8 @@ async def run_daemon(args: argparse.Namespace) -> int:
         hub.unbind()
         if desk is not None:
             desk.close()
+        if light is not None:
+            light.close()
         if hermes is not None:
             await hermes.stop()
         if screen is not None:
@@ -567,6 +572,14 @@ def desk_spec(text: str) -> str:
     return spec.lower() if spec.lower() in ("off", "auto") else spec
 
 
+def ha_spec(text: str) -> str:
+    """argparse type for --ha: auto, off or a file (one that is missing or wrong is a warning at start, not an error)."""
+    spec = text.strip()
+    if not spec:
+        raise argparse.ArgumentTypeError("usá auto, off o el archivo de la luz (por ejemplo ~/.config/claude-buddy/ha.json)")
+    return spec.lower() if spec.lower() in ("off", "auto") else spec
+
+
 def lang_choice(text: str) -> str:
     """argparse type for --lang: es or en."""
     try:
@@ -644,6 +657,11 @@ def parse_args(argv=None) -> argparse.Namespace:
                              "avisan a un webhook de Home Assistant. auto (default: ~/.config/claude-buddy/desk.json si existe; "
                              "si no, apagado), off o el archivo JSON con webhook y buttons (ver docs/features/desk.md). "
                              "Buddy no guarda ningún token de Home Assistant")
+    parser.add_argument("--ha", type=ha_spec, default=None, metavar="auto|off|ARCHIVO",
+                        help="luz de permiso: avisa a un webhook de Home Assistant cuando hay un permiso esperando y cuando "
+                             "se vacía la cola, para que una luz parpadee. auto (default: ~/.config/claude-buddy/ha.json si "
+                             "existe; si no, apagada), off o el archivo JSON con webhook, light y night (ver docs/features/ha-light.md). "
+                             "Buddy no guarda ningún token de Home Assistant. En demo la luz va solo si se pasa --ha")
     parser.add_argument("--lang", type=lang_choice, default=None, metavar="es|en",
                         help=f"idioma de la pantalla: es (default, español) o en (inglés). Sin la opción se lee ${LANG_ENV}. "
                              "La terminal y el registro siguen en español")

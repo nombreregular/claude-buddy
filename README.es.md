@@ -92,6 +92,8 @@ Si en tu Pi BlueZ solo acepta al buddy con `sudo`, usá la versión de servicio 
 
 **Modo noche.** De 23:00 a 07:00 (la hora de tu compu) la pantalla baja su luz de verdad, la del backlight. Un toque la despierta 30 segundos y un permiso la despierta solo. Viene prendido; `--night off` lo apaga. Ver [docs/es/features/night-mode.md](docs/es/features/night-mode.md).
 
+**Luz de permiso.** Opcional: cuando hay un permiso esperando, la Pi dispara un webhook de Home Assistant y una luz del cuarto parpadea (de noche no, salvo que quieras). Buddy no guarda ningún token de Home Assistant. Ver [docs/es/features/ha-light.md](docs/es/features/ha-light.md).
+
 ![La pantalla de noche, tenue](docs/img/night.png)
 
 **Una mascota con ánimos.** Mochi duerme, está tranquilo, trabaja, te necesita, celebra, se marea y se pone contento, y sube de nivel cada 50.000 tokens de salida. Tocalo y sonríe; cinco toques rápidos lo marean. Un pack que mandes desde Claude desktop lo puede reemplazar. Ver [docs/es/features/pets-and-packs.md](docs/es/features/pets-and-packs.md).
@@ -274,7 +276,7 @@ Todo está probado contra un BlueZ simulado (unas 2.000 pruebas; las de BlueZ ne
 - [Arquitectura](docs/es/architecture.md): procesos, puertos, flujo de datos
 - [Protocolo Hardware Buddy](docs/es/protocol.md): el protocolo BLE tal como está implementado
 - [API local](docs/es/local-api.md): `/approval`, `/session`, `/census`, `/notice` y el servidor de la pantalla
-- Funciones: [hilos y hook de contexto](docs/es/features/threads-and-context-hook.md), [censo](docs/es/features/census.md), [avisos](docs/es/features/notices.md), [medidor de uso](docs/es/features/usage.md), [modo noche](docs/es/features/night-mode.md), [closet](docs/es/features/closet.md), [Hermes](docs/es/features/hermes.md), [mascota y packs](docs/es/features/pets-and-packs.md), [idiomas](docs/es/features/i18n.md), [escritorio](docs/es/features/desk.md)
+- Funciones: [hilos y hook de contexto](docs/es/features/threads-and-context-hook.md), [censo](docs/es/features/census.md), [avisos](docs/es/features/notices.md), [medidor de uso](docs/es/features/usage.md), [modo noche](docs/es/features/night-mode.md), [luz de permiso](docs/es/features/ha-light.md), [closet](docs/es/features/closet.md), [Hermes](docs/es/features/hermes.md), [mascota y packs](docs/es/features/pets-and-packs.md), [idiomas](docs/es/features/i18n.md), [escritorio](docs/es/features/desk.md)
 - [Contribuir](docs/es/CONTRIBUTING.md)
 
 ## Apoyar el proyecto

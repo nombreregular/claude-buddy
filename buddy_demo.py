@@ -156,12 +156,16 @@ async def run_demo(args: Any) -> int:
     hub.bind(core, Radio())
     server = UIServer(hub, port=args.ui_port)
     stop = asyncio.Event()
+    light = None
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     try:
         await server.start()
         print(f"Demo mode: {server.url} (invented data, nothing is read from or sent to Claude)")
         demo = Demo(core, hub, args.lang or "en", started=loop.time())
+        if getattr(args, "ha", None):  # only when asked for: a video take must not blink the room's light by surprise
+            from buddy_ha import start_light
+            light = start_light(args.ha, args.night, core.broker, hub.in_window, lambda text, style="": print(text, flush=True))
 
         async def ticker() -> None:
             while True:
@@ -176,6 +180,8 @@ async def run_demo(args: Any) -> int:
         finally:
             task.cancel()
     finally:
+        if light is not None:
+            light.close()
         hub.close()
         hub.unbind()
         await server.stop()

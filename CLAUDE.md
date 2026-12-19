@@ -367,6 +367,31 @@ Viven en memoria: un reinicio del daemon los borra (y la página los olvida al r
   cadena entera con `--wake` de noche (desde el Hermes host como `<hermes-user>` y desde la Mac ya llegaron avisos reales, sin `--wake`, y se
   retiraron; el despertar solo se probó con pruebas en loopback y con `POST /wake` en el panel real).
 
+## Luz de permiso (dic 2026, v0.4.0-a, opcional)
+
+Primera pieza del plan del cockpit v0.4: cuando hay un permiso esperando, una Yeelight del cuarto parpadea. La Pi le avisa a
+Home Assistant por **webhook** (Buddy no guarda ningún token de HA: un id de webhook solo dispara esa automatización).
+
+- **`buddy_ha.py`** (solo stdlib): `PermissionLight` se suscribe al `ApprovalBroker` (todas las fuentes: BLE, cli, Hermes) y
+  manda `POST` con `{"estado":"pide"|"listo","pendientes":n,"luz"?}` cuando la cola pasa de vacía a no vacía y al revés (un
+  `listo` solo después de un `pide`). El listener del broker solo anota el estado; una tarea en segundo plano lo manda (2 s de
+  tope, `run_in_executor`, sin reintentos); una ráfaga se colapsa (un permiso que va y viene antes del envío no manda nada).
+  Una falla es una línea ("luz: Home Assistant en <host> no contestó") y otra cuando vuelve; nunca toca la aprobación.
+- **Config** en `~/.config/claude-buddy/ha.json` (0600; `--ha auto|off|ARCHIVO`, por defecto auto = ese archivo si existe,
+  si no apagada sin decir nada): `webhook` (http/https, ruta `/api/webhook/<id>`, id de 16+ `[A-Za-z0-9_-]`, sin usuario,
+  consulta ni fragmento), `light` (opcional, `light.<x>`, viaja como `luz`) y `night` (opcional, por defecto `false`). Llave
+  desconocida = error. Mal archivo = una línea de aviso y el daemon sigue sin luz. Se lee una vez al arrancar.
+- **Noche**: con `night:false` no parpadea dentro de la ventana `--night` (misma hora que la pantalla, `UIHub.in_window`;
+  vale también con `--no-ui`); un permiso que empezó de noche no parpadea aunque la noche termine mientras espera. Con
+  `--night off` siempre parpadea.
+- **Secreto**: la URL lleva el id; nunca se imprime ni se registra (solo `host`), y `HaConfig.__repr__` lo oculta. Sin
+  redirecciones (`_NoRedirect`) ni proxies del entorno: la Pi sigue sin hablarle a URLs que le mandan.
+- **HA**: la automatización (webhook `local_only`, `scene.create`, `yeelight.start_flow` de 3 pulsos con `action: recover`,
+  `mode: restart` para que `listo` corte y restaure) está en `docs/features/ha-light.md`. Sin probar contra un HA real.
+- **Demo**: `buddy.py demo --ha <archivo>` usa la luz (solo si se pasa `--ha`); su permiso va de 0:30 a 1:30 de cada vuelta.
+  Probado en la Mac contra un endpoint de mentira (llegó el `pide`). Pruebas: `tests/test_ha.py`.
+- Pendiente (decisiones del dueño): qué foco, si parpadea de noche, el id del webhook y el YAML en su HA.
+
 ## Closet de disfraces (19 oct 2026, opcional)
 
 Pedido del dueño: que Buddy use disfraces al azar, que "se los haga él" y tenga un closet de donde los saca; opcional y sin nada
@@ -519,8 +544,9 @@ imprime `Hermes en http://<IP>:8766/approval`.
 | Archivo | Qué es |
 |---|---|
 | `buddy_demo.py` | Modo demo (`buddy.py demo [--lang en]`): la pantalla real con una historia guionada de 100 s y datos inventados (hilos, corridas, avisos, un permiso que se responde tocando); sin Bluetooth, hooks ni listener, con un directorio de estado temporal; para videos y capturas. En el Pi: parar el servicio y correrlo con `systemd-run --user` con `RuntimeMaxSec` y un temporizador que vuelva a arrancar `claude-buddy` |
-| `buddy.py` | CLI: `run` (daemon), `check`, `forget-all`, `demo`. `Terminal` (teclado), arranque de la pantalla (`start_screen`) y del listener de Hermes (`start_hermes`, `load_hermes_token`). Flags: `--lang`, `--closet`, `--closet-every` (disfraces), `--night`, `--night-level`, `--backlight` (modo noche), `--ui-port`, `--no-ui`, `--no-keys`, `--adv-mode`, `--insecure`, `--log-file`, `--hermes-bind`, `--hermes-port`, `--hermes-token-file` |
+| `buddy.py` | CLI: `run` (daemon), `check`, `forget-all`, `demo`. `Terminal` (teclado), arranque de la pantalla (`start_screen`) y del listener de Hermes (`start_hermes`, `load_hermes_token`). Flags: `--ha` (luz de permiso), `--lang`, `--closet`, `--closet-every` (disfraces), `--night`, `--night-level`, `--backlight` (modo noche), `--ui-port`, `--no-ui`, `--no-keys`, `--adv-mode`, `--insecure`, `--log-file`, `--hermes-bind`, `--hermes-port`, `--hermes-token-file` |
 | `buddy_core.py` | Protocolo, solo stdlib. `BuddyCore` (líneas JSON, latidos, `persona()`, nivel cada 50K tokens, packs), `ApprovalBroker` (cola de aprobaciones, `decide(key, "once"\|"deny")`), `StateStore`, `TaskBoard` (los hilos vivos: id, proyecto, herramienta, qué hace, estado, `said`, `title`, `group`, `parent`; `TASK_TTL_S` 600, `TASK_IDLE_TTL_S` 1800, `MAX_TASKS` 12; `CLAUDE_BUDDY_SAID=off` en su entorno descarta `said`) |
+| `buddy_ha.py` | Luz de permiso (solo stdlib): `PermissionLight` sigue al broker y manda el webhook de Home Assistant `pide`/`listo`; `load_config`/`parse_config` de `ha.json`; `start_light`; `post_webhook` sin redirecciones ni proxies (ver "Luz de permiso") |
 | `buddy_backlight.py` | `Backlight`: busca el panel bajo `/sys/class/backlight`, `set_dim`, `restore`; día = `max_brightness`, noche = `--night-level` con piso 4, escribe solo al cambiar, nunca levanta una excepción hacia el daemon (ver "Modo noche") |
 | `buddy_closet.py` | El closet de disfraces del daemon (solo stdlib): `Closet`, `Costume`, escaneo y validación de carpetas, sorteo con "sin disfraz", relectura y lectura de archivos sin seguir enlaces (ver "Closet de disfraces") |
 | `buddy_i18n.py` | Textos del daemon que salen en pantalla, en `es` y `en` (`t`, `ble_reason`, `parse_lang`, `normalize`); ver "Idiomas" |

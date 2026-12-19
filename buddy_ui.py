@@ -303,6 +303,11 @@ class UIHub:
     def _is_night(self) -> bool:
         return self.night is not None and in_night(self.night, self._second_of_day())
 
+    def in_window(self, window: Optional[Tuple[int, int]]) -> bool:
+        """Is it inside `window` now, on the same clock as the screen (the Mac's, else this computer's)? For the parts that
+        follow the night window without owning the screen (the permission light keeps it even with --no-ui)."""
+        return window is not None and in_night(window, self._second_of_day())
+
     def _is_awake(self, now: float) -> bool:
         pending = self.core.broker.pending() if self.core is not None else []
         return bool(pending) or self._passkey is not None or self._awake_until > now

@@ -92,6 +92,8 @@ If BlueZ only accepts the buddy under `sudo` on your Pi, use the system service 
 
 **Night mode.** From 23:00 to 07:00 (your computer's clock) the screen dims by lowering the real backlight. A tap wakes it for 30 seconds, and a permission request wakes it by itself. On by default; `--night off` disables it. See [docs/features/night-mode.md](docs/features/night-mode.md).
 
+**Permission light.** Optional: when a permission is waiting, the Pi fires a Home Assistant webhook and a light in the room blinks (not at night, unless you want it to). Buddy keeps no Home Assistant token. See [docs/features/ha-light.md](docs/features/ha-light.md).
+
 ![The screen at night, dimmed](docs/img/night.png)
 
 **A pet with moods.** Mochi sleeps, idles, works, needs you, celebrates, gets dizzy and gets happy, and levels up every 50,000 output tokens. Tap it for a smile; five fast taps make it dizzy. Packs sent from Claude desktop can replace it. See [docs/features/pets-and-packs.md](docs/features/pets-and-packs.md).
@@ -276,7 +278,7 @@ Everything is tested against a simulated BlueZ (about 2,000 tests; the BlueZ one
 - [Architecture](docs/architecture.md): processes, ports, data flow
 - [Hardware Buddy protocol](docs/protocol.md): the BLE protocol as implemented
 - [Local API](docs/local-api.md): `/approval`, `/session`, `/census`, `/usage`, `/notice` and the screen server
-- Features: [threads and the context hook](docs/features/threads-and-context-hook.md), [census](docs/features/census.md), [notices](docs/features/notices.md), [usage meter](docs/features/usage.md), [night mode](docs/features/night-mode.md), [closet](docs/features/closet.md), [Hermes](docs/features/hermes.md), [pets and packs](docs/features/pets-and-packs.md), [languages](docs/features/i18n.md), [desk panel](docs/features/desk.md)
+- Features: [threads and the context hook](docs/features/threads-and-context-hook.md), [census](docs/features/census.md), [notices](docs/features/notices.md), [usage meter](docs/features/usage.md), [night mode](docs/features/night-mode.md), [permission light](docs/features/ha-light.md), [closet](docs/features/closet.md), [Hermes](docs/features/hermes.md), [pets and packs](docs/features/pets-and-packs.md), [languages](docs/features/i18n.md), [desk panel](docs/features/desk.md)
 - [Contributing](docs/CONTRIBUTING.md)
 
 ## Support the project

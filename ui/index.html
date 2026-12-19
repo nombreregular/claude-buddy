@@ -2266,6 +2266,10 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
     desk: mk({ mood: 'idle', sessions: { total: 4, running: 2 }, tasks: THREADS, desk: { buttons: ['prender_pc', 'monitor_pc', 'monitor_mac'], last: null } }),
     'desk-sent': mk({ mood: 'idle', sessions: { total: 4, running: 2 }, tasks: THREADS,
       desk: { buttons: ['prender_pc', 'monitor_pc', 'monitor_mac'], last: { button: 'prender_pc', state: 'sent', age: 1 } } }),
+    /* el escritorio con el medidor de uso a la vista: la burbuja baja a 268 px y los tres botones tienen que caber igual */
+    'desk-usage': mk({ mood: 'idle', sessions: { total: 4, running: 2 }, tasks: THREADS,
+      desk: { buttons: ['prender_pc', 'monitor_pc', 'monitor_mac'], last: null },
+      usage: { windows: [{ key: 'five_hour', pct: 42, resets_min: 95 }, { key: 'week', pct: 81, resets_min: 3000 }], age_min: 2 } }),
     busy: mk({ mood: 'busy', sessions: { running: 2, msg: DX.busyMsg } }),
     attention: mk({ mood: 'attention', sessions: { waiting: 1, running: 2, msg: 'approve: Bash' } }),
     celebrate: mk({ mood: 'celebrate', sessions: { msg: DX.doneMsg } }),
