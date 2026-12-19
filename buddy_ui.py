@@ -11,7 +11,8 @@ and has two big buttons for the pending permission request. Pure standard librar
                 sizes). Shared with the Hermes listener in buddy_hermes.py.
     UIServer    HTTP on loopback: the page (GET /), the live state (GET /events, server-sent
                 events), a snapshot (GET /state), the answer to a request (POST /decide), a tap
-                on the dark screen (POST /wake) and a tap on "Listo" of a notice (POST /dismiss).
+                on the dark screen (POST /wake), a tap on "Listo" of a notice (POST /dismiss) and a
+                button of the desk panel (POST /desk, see buddy_desk.py).
 
 Security notes, because anything that can reach POST /decide can approve a command:
 * It only listens on loopback. To look at it from another computer use an SSH tunnel.
@@ -57,6 +58,8 @@ WAKE_RATE_WINDOW_S = 10.0
 WAKE_RATE_MAX = 20  # POST /wake per window, counted apart from everything else: a flood of taps cannot starve /decide
 DISMISS_RATE_WINDOW_S = 10.0
 DISMISS_RATE_MAX = 20  # POST /dismiss per window, its own count as well
+DESK_RATE_WINDOW_S = 10.0
+DESK_RATE_MAX = 10  # POST /desk per window: a button wakes a PC or flips a monitor, nobody needs more
 DEFAULT_NIGHT = "23:00-07:00"
 AWAKE_S = 30.0  # how long a tap or a permission request keeps the screen awake at night
 DAY_S = 86400.0
@@ -182,6 +185,23 @@ class UIHub:
         self._closet_timer: Optional[asyncio.TimerHandle] = None  # at most one: the next pick
         self._closet_timer_at = 0.0  # when it fires, on self._clock
         self._closed = False
+        self.desk: Any = None  # the desk panel (buddy_desk.DeskPanel) when --desk turned it on
+        self._unsubscribe_desk: Optional[Callable[[], None]] = None
+
+    def attach_desk(self, panel: Any) -> None:
+        """Show the desk panel's buttons; its outcomes reach the screen at once."""
+        self.desk = panel
+        self._unsubscribe_desk = panel.subscribe(self.touch)
+        self.touch()
+
+    def press_desk(self, name: str) -> str:
+        """A tap on a desk button: "sending", "busy" (the same button a moment ago) or ValueError (not on, or no panel).
+        It never touches the approval queue."""
+        if self.desk is None:
+            raise ValueError("no desk panel")
+        state = self.desk.press(name)
+        log.info("screen: escritorio %s -> %s", name, state)
+        return state
 
     def bind(self, core: Any, transport: Any = None) -> None:
         self.core, self.transport = core, transport
@@ -198,6 +218,9 @@ class UIHub:
         if self._unsubscribe_notices is not None:
             self._unsubscribe_notices()
             self._unsubscribe_notices = None
+        if self._unsubscribe_desk is not None:
+            self._unsubscribe_desk()
+            self._unsubscribe_desk = None
 
     def close(self) -> None:
         """The daemon is stopping: no more timers, and the panel goes back to its day brightness for good (nothing
@@ -614,6 +637,7 @@ class UIHub:
             "tasks": tasks,
             **totals,
             "notices": self._notices_view(),
+            "desk": self.desk.view() if self.desk is not None else None,
             "clock": self._clock_text(),
             "character": self.character(),
             "night": self._is_night(),  # inside the night window, awake or not: the page keeps it awake while it is touched
@@ -895,6 +919,7 @@ class UIServer(HttpServer):
         self._hosts: Set[str] = set()
         self._wake_hits: Deque[float] = deque()  # when the last POST /wake calls were accepted
         self._dismiss_hits: Deque[float] = deque()  # and the last POST /dismiss calls
+        self._desk_hits: Deque[float] = deque()  # and the last POST /desk calls
 
     @property
     def url(self) -> str:
@@ -935,6 +960,9 @@ class UIServer(HttpServer):
         elif path == "/dismiss":
             self._need(method, "POST")
             await self._dismiss(request, writer)
+        elif path == "/desk":
+            self._need(method, "POST")
+            await self._desk(request, writer)
         elif path == "/healthz":
             self._need(method, "GET")
             await self._send(writer, 200, b"ok", "text/plain")
@@ -1032,6 +1060,30 @@ class UIServer(HttpServer):
         if not isinstance(notice_id, str):
             raise HttpError(400, "need the id of a notice")
         await self._send(writer, 200, {"ok": True, "state": self.hub.dismiss(notice_id)})
+
+    async def _desk(self, request: Request, writer: asyncio.StreamWriter) -> None:
+        """A tap on a desk button: POST /desk {"button": "<name>"} asks Home Assistant for it in the background and answers
+        {"ok": true, "state": "sending"|"busy"}; how it went comes later in view.desk. Same token, Host and Origin rules as
+        /decide, a JSON body, and its own budget taken after the token check. 404 without a panel, 400 for a name the
+        panel does not show. It never answers a permission and nothing in the body but the name reaches Home Assistant."""
+        self._check_token(request)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            raise HttpError(415)
+        if self.hub.desk is None:
+            raise HttpError(404, "no desk panel")
+        self._spend(self._desk_hits, DESK_RATE_WINDOW_S, DESK_RATE_MAX)
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise HttpError(400, "not json") from None
+        name = data.get("button") if isinstance(data, dict) else None
+        if not isinstance(name, str):
+            raise HttpError(400, "need the name of a button")
+        try:
+            state = self.hub.press_desk(name)
+        except ValueError:
+            raise HttpError(400, "that button is not on") from None
+        await self._send(writer, 200, {"ok": True, "state": state})
 
     def _spend(self, hits: Deque[float], window: float, limit: int) -> None:
         """Take one of the `limit` calls a route may have per `window` seconds; 429 when they are gone."""

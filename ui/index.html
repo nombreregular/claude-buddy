@@ -170,6 +170,26 @@ body.pack li.notice.warn .trow{background:color-mix(in srgb,var(--ask) 22%,trans
 /* el detalle ocupa el lugar de la lista dentro de la misma burbuja: mismo alto, misma cola, nada de abajo se mueve */
 #feed.reading>*{display:none}
 #feed.reading>#task-view{display:flex}
+/* el panel Escritorio ocupa el mismo lugar que el detalle: botones grandes que le piden algo a la casa (prender la PC, el monitor).
+   Se abre con la píldora de la barra de arriba, que solo está si el daemon trae view.desk. Volver en el lugar de siempre. */
+#feed.desking>*{display:none}
+#feed.desking>#desk-view{display:flex}
+#desk-view{display:none;flex-direction:column;gap:8px;min-height:0;height:100%}
+#dk-list{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.dk-btn{display:flex;align-items:center;gap:12px;height:54px;flex:none;padding:0 18px;border-radius:18px;
+  background:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--ink);font-size:20px;font-weight:800;text-align:left;transition:transform .08s}
+.dk-btn:active{transform:scale(.98)}
+.dk-btn b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
+.dk-btn i{flex:none;font-style:normal;font-size:15px;font-weight:800;color:var(--ink-2)}
+.dk-btn.sent{background:color-mix(in srgb,var(--ok) 40%,transparent)}
+.dk-btn.failed{background:color-mix(in srgb,var(--ask) 45%,transparent)}
+.dk-btn.sent i,.dk-btn.failed i{color:var(--ink)}
+body.pack .dk-btn{color:var(--ink)}
+.desk-open{display:none;margin-left:auto;margin-right:14px;align-items:center;gap:7px;height:44px;padding:0 16px;border-radius:999px;
+  background:color-mix(in srgb,var(--accent) 16%,rgba(255,255,255,.04));color:var(--bone);font-size:15px;font-weight:800;transition:transform .08s}
+.desk-open:active{transform:scale(.97)}
+.desk-open svg{width:18px;height:18px;flex:none}
+body.has-desk[data-screen=main] .desk-open{display:flex}
 #task-view{display:none;flex-direction:column;gap:8px;min-height:0;height:100%}
 .tv-head{display:flex;align-items:center;gap:12px;height:44px;flex:none}
 .tv-name{flex:1;min-width:0;height:32px;font-size:30px;line-height:1.08;font-weight:800;letter-spacing:-.01em;color:var(--ink);
@@ -485,6 +505,7 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
       <svg id="net-lock" class="ic" viewBox="0 0 24 24" style="display:none"><rect x="5" y="11" width="14" height="10" rx="3" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       <span id="net-open" class="open" style="display:none" data-i18n="net.open">sin cifrado</span>
     </div>
+    <button id="desk-open" class="desk-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M9 20h6M12 16v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span data-i18n="desk.open">Escritorio</span></button>
     <div id="clock">--:--</div>
   </header>
 
@@ -680,6 +701,16 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
             <div class="tv-sub"><span class="tv-ag" id="tv-age"></span><span class="tv-dd" id="tv-did"></span><span class="tv-na" id="tv-na"></span></div>
             <div id="tv-said"><span id="tv-pre"></span><span id="tv-text"></span></div>
           </div>
+          <div id="desk-view">
+            <div class="tv-head">
+              <div class="tv-name" data-i18n="desk.title">Escritorio</div>
+              <button id="dk-back" class="tv-back" type="button">
+                <svg viewBox="0 0 16 16"><path d="M10.5 2.5L5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span data-i18n="tv.back">Volver</span>
+              </button>
+            </div>
+            <div id="dk-list"></div>
+          </div>
         </div>
         <div class="pills">
           <span class="pill"><b id="n-total">0</b><span data-i18n="pill.sessions">sesiones</span></span>
@@ -804,7 +835,10 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
       'btn.deny': 'Denegar', 'btn.once': 'Aprobar una vez', 'btn.always': 'Siempre', 'btn.sending': 'Enviando…',
       'flash.denied': 'Denegado', 'flash.always': 'Aprobado siempre', 'flash.approved': 'Aprobado',
       'toast.resolved': 'Ya se resolvió en otro lado', 'toast.reload': 'Recargando la pantalla…', 'toast.failed': 'No se pudo enviar ({status})',
-      'offline.title': 'Sin conexión con el buddy', 'offline.retry': 'Reintentando…'
+      'offline.title': 'Sin conexión con el buddy', 'offline.retry': 'Reintentando…',
+      'desk.open': 'Escritorio', 'desk.title': 'Escritorio',
+      'desk.prender_pc': 'Prender la PC', 'desk.monitor_pc': 'Monitor a la PC', 'desk.monitor_mac': 'Monitor a la Mac',
+      'desk.sending': 'Enviando…', 'desk.sent': 'Enviado', 'desk.failed': 'No contestó', 'desk.busy': 'Ya va'
     },
     en: {
       'net.open': 'unencrypted',
@@ -848,7 +882,10 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
       'btn.deny': 'Deny', 'btn.once': 'Approve once', 'btn.always': 'Always', 'btn.sending': 'Sending…',
       'flash.denied': 'Denied', 'flash.always': 'Always approved', 'flash.approved': 'Approved',
       'toast.resolved': 'Already resolved elsewhere', 'toast.reload': 'Reloading the screen…', 'toast.failed': 'Could not send ({status})',
-      'offline.title': 'No connection to the buddy', 'offline.retry': 'Retrying…'
+      'offline.title': 'No connection to the buddy', 'offline.retry': 'Retrying…',
+      'desk.open': 'Desk', 'desk.title': 'Desk',
+      'desk.prender_pc': 'Wake the PC', 'desk.monitor_pc': 'Monitor to the PC', 'desk.monitor_mac': 'Monitor to the Mac',
+      'desk.sending': 'Sending…', 'desk.sent': 'Sent', 'desk.failed': 'No answer', 'desk.busy': 'On its way'
     }
   };
   var lang = 'es', langApplied = false;
@@ -1076,6 +1113,8 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
 
     var screen = pickScreen(v);
     if (screen !== 'main') closeTask();   // un permiso siempre gana: el detalle se cierra y al volver está la lista
+    if (screen !== 'main') closeDesk();   // y el escritorio también
+    b.classList.toggle('has-desk', !!deskOf(v));
     var mood = MOODS[v.mood] ? v.mood : 'idle';
     if (screen === 'down' || screen === 'wait') mood = 'sleep';
     setAttr(b, 'data-screen', screen);
@@ -1293,6 +1332,7 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
   }
   function bumpDetail() { clearTimeout(closeTimer); closeTimer = setTimeout(closeTask, DETAIL_MS); }
   function openTask(id) {
+    closeDesk();
     openId = id; openSnap = null; openedAt = performance.now(); bumpDetail();
     noteGone();
     $('feed').classList.add('reading');
@@ -1349,6 +1389,7 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
   ['pointerdown', 'scroll'].forEach(function (ev) { $('tv-said').addEventListener(ev, bumpDetail, { passive: true }); });
 
   function renderMain(v) {
+    renderDesk(v);
     var p = v.pet || {}, s = v.sessions || {};
     setText($('n-total'), String(s.total || 0));
     setText($('n-running'), String(s.running || 0));
@@ -1689,6 +1730,76 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
   $('b-ok').addEventListener('click', function () { decide('once'); });
   $('b-no').addEventListener('click', function () { decide('deny'); });
   $('b-always').addEventListener('click', function () { decide('always'); });
+
+  /* ---------------- escritorio ----------------
+     Botones que le piden algo a la casa por el daemon (POST /desk {button}); el daemon solo acepta los nombres que su archivo prendió
+     y manda un webhook con ese nombre. La página no sabe adónde. Cada botón dice cómo le fue: Enviando…, Enviado (la casa lo recibió,
+     no que la PC ya prendió), No contestó, Ya va (el mismo botón hace un momento). Lo que dice el daemon (view.desk.last) gana sobre lo
+     local, que solo cubre el rato entre el toque y la respuesta. Se cierra solo a los 25 s, Volver ignora 350 ms, un permiso lo cierra. */
+  var deskOpen = false, deskAt = 0, deskTimer = 0, deskLocal = new Map(), deskEls = new Map();
+  var DESK_LOCAL_MS = 8000;
+  var DESK_LABELS = new Map([['prender_pc', 'desk.prender_pc'], ['monitor_pc', 'desk.monitor_pc'], ['monitor_mac', 'desk.monitor_mac']]);
+  var DESK_STATES = new Map([['sending', 'desk.sending'], ['sent', 'desk.sent'], ['failed', 'desk.failed'], ['busy', 'desk.busy']]);
+  function deskOf(v) { var d = v && v.desk; return d && Array.isArray(d.buttons) ? d : null; }
+  function bumpDesk() { clearTimeout(deskTimer); deskTimer = setTimeout(closeDesk, DETAIL_MS); }
+  function openDesk() {
+    closeTask();
+    deskOpen = true; deskAt = performance.now(); bumpDesk();
+    $('feed').classList.add('desking');
+    if (view) renderDesk(view);
+  }
+  function closeDesk() {
+    if (!deskOpen) return;
+    deskOpen = false; clearTimeout(deskTimer);
+    $('feed').classList.remove('desking');
+  }
+  $('desk-open').addEventListener('click', function () { if (deskOpen) closeDesk(); else openDesk(); });
+  $('dk-back').addEventListener('click', function () { if (performance.now() - deskAt >= TAP_GUARD_MS) closeDesk(); });
+  function deskState(name, d) {
+    var last = d.last, loc = deskLocal.get(name);
+    if (loc && Date.now() - loc.at > DESK_LOCAL_MS) { deskLocal.delete(name); loc = null; }
+    if (last && last.button === name && (!loc || loc.state === 'sending')) return String(last.state || '');
+    return loc ? loc.state : '';
+  }
+  function renderDesk(v) {
+    var d = deskOf(v);
+    if (!d) { closeDesk(); return; }
+    var list = $('dk-list'), want = [];
+    d.buttons.forEach(function (name) {
+      name = String(name);
+      if (!DESK_LABELS.has(name)) return;   // un nombre que la página no conoce no se dibuja
+      var el = deskEls.get(name);
+      if (!el) {
+        el = document.createElement('button'); el.type = 'button'; el.className = 'dk-btn';
+        el.appendChild(document.createElement('b')); el.appendChild(document.createElement('i'));
+        el.addEventListener('click', function () { pressDesk(name); });
+        deskEls.set(name, el);
+      }
+      setText(el.firstChild, t(DESK_LABELS.get(name)));
+      var st = deskState(name, d);
+      setText(el.lastChild, DESK_STATES.has(st) ? t(DESK_STATES.get(st)) : '');
+      el.classList.toggle('sent', st === 'sent');
+      el.classList.toggle('failed', st === 'failed');
+      want.push(el);
+    });
+    Array.prototype.slice.call(list.children).forEach(function (el) { if (want.indexOf(el) < 0) list.removeChild(el); });
+    want.forEach(function (el, i) { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
+  }
+  function pressDesk(name) {
+    if (!deskOpen || performance.now() - deskAt < TAP_GUARD_MS) return;
+    bumpDesk();
+    var cur = deskLocal.get(name);
+    if (cur && cur.state === 'sending' && Date.now() - cur.at < 1500) return;   // un rebote del dedo: ya salió
+    var mark = function (state) { deskLocal.set(name, { state: state, at: Date.now() }); if (view) renderDesk(view); };
+    mark('sending');
+    if (DEMO) { setTimeout(function () { mark('sent'); }, 700); return; }   // la vista previa no habla con nadie
+    try {
+      fetch('/desk', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Buddy-Token': TOKEN }, body: JSON.stringify({ button: name }) })
+        .then(function (r) { return r.ok ? r.json() : { state: 'failed' }; })
+        .then(function (j) { if (j && j.state === 'busy') mark('busy'); else if (!j || j.state !== 'sending') mark('failed'); },
+              function () { mark('failed'); });
+    } catch (err) { mark('failed'); }
+  }
 
   /* ---------------- Buddy al tacto ----------------
      Tocar a Buddy le cambia el ánimo un rato. Es solo de la página: nada viaja al servidor, no se guarda y no da experiencia. Lo
@@ -2095,6 +2206,10 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
     notices: mk({ mood: 'busy', sessions: { total: 5, running: 3 }, tasks: THREADS, notices: [NOTICES[1], NOTICES[2]] }),
     'notices-pack': mk({ mood: 'busy', sessions: { total: 5, running: 3 }, character: PACK, tasks: THREADS, notices: NOTICES }),
     'notices-only': mk({ mood: 'idle', sessions: { total: 0, running: 0 }, notices: NOTICES }),
+    /* el panel Escritorio: la píldora arriba; &desk=1 lo abre. desk-sent trae la respuesta del daemon a "Prender la PC" */
+    desk: mk({ mood: 'idle', sessions: { total: 4, running: 2 }, tasks: THREADS, desk: { buttons: ['prender_pc', 'monitor_pc', 'monitor_mac'], last: null } }),
+    'desk-sent': mk({ mood: 'idle', sessions: { total: 4, running: 2 }, tasks: THREADS,
+      desk: { buttons: ['prender_pc', 'monitor_pc', 'monitor_mac'], last: { button: 'prender_pc', state: 'sent', age: 1 } } }),
     busy: mk({ mood: 'busy', sessions: { running: 2, msg: DX.busyMsg } }),
     attention: mk({ mood: 'attention', sessions: { waiting: 1, running: 2, msg: 'approve: Bash' } }),
     celebrate: mk({ mood: 'celebrate', sessions: { msg: DX.doneMsg } }),
@@ -2125,9 +2240,10 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
     $('demo-tag').textContent = query.get('tag') === '0' ? '' : 'demo: ' + name;
     view = DEMOS[name];
     seen = {}; sending = {}; curKey = ''; holdUntil = 0;
-    closeTask(); clearTouch(); nightReset(); rank.clear(); grank.clear(); rankSeq = 0; grankSeq = 0;   // cada vista previa parte de cero: el orden de llegada es el suyo
+    closeDesk(); deskLocal.clear(); closeTask(); clearTouch(); nightReset(); rank.clear(); grank.clear(); rankSeq = 0; grankSeq = 0;   // cada vista previa parte de cero: el orden de llegada es el suyo
     noticeReset();
     render();
+    if (query.get('desk') === '1' && deskOf(view)) openDesk();
   }
   function demoNext(manual) {
     if (query.get('demo') !== 'cycle') {

@@ -31,6 +31,7 @@ except ImportError as exc:  # pragma: no cover
 from buddy_backlight import DEFAULT_NIGHT_LEVEL, FLOOR, Backlight
 from buddy_closet import CLOSET_DIRNAME, DEFAULT_EVERY_H, MAX_EVERY_H, MIN_EVERY_H, Closet
 from buddy_core import Approval, ApprovalBroker, BuddyCore
+from buddy_desk import DeskPanel, start_desk
 from buddy_hermes import DEFAULT_PORT as HERMES_DEFAULT_PORT
 from buddy_hermes import MIN_TOKEN_CHARS, TOKEN_ENV, HermesServer
 from buddy_i18n import DEFAULT_LANG, parse_lang
@@ -400,6 +401,7 @@ async def run_daemon(args: argparse.Namespace) -> int:
     restore_tty = _enable_keys(loop, term, stop) if use_keys else None
     screen: Optional[UIServer] = None
     hermes: Optional[HermesServer] = None
+    desk: Optional[DeskPanel] = None
     try:
         screen = await start_screen(args, hub, term)
         if screen is None:  # no page (--no-ui, or its port is taken): nothing to dim and nothing to tap the panel awake with
@@ -413,6 +415,12 @@ async def run_daemon(args: argparse.Namespace) -> int:
             term.say(*night)
         hub.touch()  # night mode: set the panel's brightness now, not at the first tick
         hermes = await start_hermes(args, term.broker, term, hub)
+        if screen is not None:  # buttons with no screen to tap them on would be dead weight
+            desk = start_desk(args.desk or "auto", term.say)
+            if desk is not None:
+                hub.attach_desk(desk)
+        elif args.desk not in (None, "off", "auto"):
+            term.say("Escritorio apagado: sin pantalla no hay dónde tocar los botones", "33")
         if not use_keys:
             if screen is not None:
                 term.say("Sin teclado: los pedidos de aprobación se responden en la pantalla táctil", "2")
@@ -449,6 +457,8 @@ async def run_daemon(args: argparse.Namespace) -> int:
     finally:
         hub.close()  # the same, for the ways out that never get to the stop above (it is safe to call twice)
         hub.unbind()
+        if desk is not None:
+            desk.close()
         if hermes is not None:
             await hermes.stop()
         if screen is not None:
@@ -548,6 +558,14 @@ def backlight_spec(text: str) -> str:
     return text.strip()
 
 
+def desk_spec(text: str) -> str:
+    """argparse type for --desk: auto, off or a file (one that is missing or wrong is a warning at start, not an error)."""
+    spec = text.strip()
+    if not spec:
+        raise argparse.ArgumentTypeError("usá auto, off o el archivo del escritorio (por ejemplo ~/.config/claude-buddy/desk.json)")
+    return spec.lower() if spec.lower() in ("off", "auto") else spec
+
+
 def lang_choice(text: str) -> str:
     """argparse type for --lang: es or en."""
     try:
@@ -620,6 +638,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--hermes-token-file", type=Path, metavar="RUTA",
                         help=f"archivo con el token que Hermes manda (Authorization: Bearer). Si no, ${TOKEN_ENV}. "
                              f"Mínimo {MIN_TOKEN_CHARS} caracteres; nunca se imprime ni se loguea")
+    parser.add_argument("--desk", type=desk_spec, default=None, metavar="auto|off|ARCHIVO",
+                        help="panel Escritorio: botones en la pantalla (prender la PC, monitor a la PC, monitor a la Mac) que "
+                             "avisan a un webhook de Home Assistant. auto (default: ~/.config/claude-buddy/desk.json si existe; "
+                             "si no, apagado), off o el archivo JSON con webhook y buttons (ver docs/features/desk.md). "
+                             "Buddy no guarda ningún token de Home Assistant")
     parser.add_argument("--lang", type=lang_choice, default=None, metavar="es|en",
                         help=f"idioma de la pantalla: es (default, español) o en (inglés). Sin la opción se lee ${LANG_ENV}. "
                              "La terminal y el registro siguen en español")
