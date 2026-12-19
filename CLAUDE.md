@@ -436,6 +436,34 @@ ni proxies, 4 s de enfriamiento por botón) y `view.desk` = `{buttons, last: {bu
 ControlMyMonitor): automatización y pasos en `docs/es/features/desk.md`. Pruebas: `tests/test_desk.py`. Demos: `?demo=desk`,
 `desk-sent`, `&desk=1` lo abre. Sin probar con el dedo ni contra el HA real.
 
+## Medidor de uso (1 nov 2026)
+
+Qué tan llenas están las ventanas del plan (sesión de 5 h, semana, semana de un modelo), en la fila de abajo de la pantalla
+principal. Detalle de producto en `docs/es/features/usage.md`.
+
+- **El protocolo BLE no trae límites**, solo totales de tokens. Las fuentes oficiales son la línea de estado de Claude Code
+  (`rate_limits.five_hour/seven_day`: `used_percentage` y `resets_at`; no la corre Claude desktop, comprobado) y la tarjeta
+  de uso de Claude desktop, que dentro de una sesión devuelve la herramienta `get_usage` (también `week_model`). No se lee
+  ningún token OAuth ni se llama al endpoint de uso: decisión del dueño.
+- **`POST /usage`** (listener, mismo token y presupuesto de pedidos que `/census`): `{"v":1,"windows":[{"key":
+  five_hour|week|week_model,"label?","pct","resets_in"}]}`. `resets_in` en SEGUNDOS que faltan, no hora: el reloj del Pi no
+  importa. Máximo 4 ventanas, `pct` recortado a 0..100, tipos mal = 400. Un reporte reemplaza al anterior; `UsageBoard`
+  (`buddy_core.py`) lo guarda en memoria y lo oculta a los 30 min (`USAGE_STALE_S`). Las etiquetas nunca van a un log.
+- **Vista**: `view.usage = {windows: [{key, pct, resets_min, label?}], age_min}` o `null`. Minutos enteros (techo), para que
+  la vista no cambie cada segundo.
+- **Avisos**: cruzar 80 o 95 % deja un aviso `warn` (`uso-<key>-<nivel>`) una sola vez por ventana y período; la primera vez
+  que el tablero ve una ventana no avisa (un reinicio no repite noticias). El hub los arma en `_sync_usage_alerts` con los
+  textos de `buddy_i18n` (`usage.*`), porque el core no sabe el idioma.
+- **Página**: `renderUsage` dibuja hasta 4 casillas (`.um`) con texto y una barra que solo mueve `transform`. Con el medidor
+  a la vista `body.has-usage` esconde `.foot` y baja el alto de `#feed` a 268 px para que nada se apriete. OJO: no llamar
+  `usage` a la clase del body (choca con `.usage{display:none}` y deja la página en blanco).
+- **Clientes**: `tools/usage_tap.py` (delante de la línea de estado, escribe `~/.cache/claude-buddy/usage.json`) y
+  `tools/usage_push.py` (`--desktop` toma el JSON del `plan` por stdin; sin opciones manda el archivo; reusa las reglas de
+  URL y token de `tools/notify.py`).
+- **Desktop**: nadie corre la línea de estado ahí, así que hace falta algo que llame `get_usage` cada tanto. Cada corrida es
+  una sesión de Claude con costo propio: no activar una tarea programada sin que el dueño vea el costo.
+- Verificado el 1 nov 2026 en el Pi real con los números de `get_usage` (Semana 63 %, Fable 87 %).
+
 ## Operar el Pi por SSH (gotchas)
 
 - Nunca `pkill -f <patrón>` dentro de un `ssh '...'` si el patrón aparece literal en ese mismo comando: mata la

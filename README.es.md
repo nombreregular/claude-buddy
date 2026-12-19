@@ -84,6 +84,8 @@ Si en tu Pi BlueZ solo acepta al buddy con `sudo`, usá la versión de servicio 
 
 **Avisos.** Un script o un asistente puede dejar un mensaje corto en la pantalla con `tools/notify.py`; lo cerrás con un toque. Ver [docs/es/features/notices.md](docs/es/features/notices.md).
 
+**Medidor de uso.** Qué tan lleno está tu plan (sesión de 5 horas, semana, semana de un modelo) con su hora de reinicio, ámbar desde el 80 por ciento y rojo desde el 95. Lo alimenta la tarjeta de uso de Claude desktop o una línea de estado en la terminal, sin leer tokens. Ver [docs/es/features/usage.md](docs/es/features/usage.md).
+
 ![Un aviso esperando arriba de la lista](docs/img/notices.png)
 
 **Escritorio.** Opcional: una píldora arriba abre botones para prender la PC y pasar el monitor entre la PC y la Mac; Buddy le avisa a Home Assistant por un webhook y no guarda ningún token. Ver [docs/es/features/desk.md](docs/es/features/desk.md).
@@ -272,7 +274,7 @@ Todo está probado contra un BlueZ simulado (unas 2.000 pruebas; las de BlueZ ne
 - [Arquitectura](docs/es/architecture.md): procesos, puertos, flujo de datos
 - [Protocolo Hardware Buddy](docs/es/protocol.md): el protocolo BLE tal como está implementado
 - [API local](docs/es/local-api.md): `/approval`, `/session`, `/census`, `/notice` y el servidor de la pantalla
-- Funciones: [hilos y hook de contexto](docs/es/features/threads-and-context-hook.md), [censo](docs/es/features/census.md), [avisos](docs/es/features/notices.md), [modo noche](docs/es/features/night-mode.md), [closet](docs/es/features/closet.md), [Hermes](docs/es/features/hermes.md), [mascota y packs](docs/es/features/pets-and-packs.md), [idiomas](docs/es/features/i18n.md), [escritorio](docs/es/features/desk.md)
+- Funciones: [hilos y hook de contexto](docs/es/features/threads-and-context-hook.md), [censo](docs/es/features/census.md), [avisos](docs/es/features/notices.md), [medidor de uso](docs/es/features/usage.md), [modo noche](docs/es/features/night-mode.md), [closet](docs/es/features/closet.md), [Hermes](docs/es/features/hermes.md), [mascota y packs](docs/es/features/pets-and-packs.md), [idiomas](docs/es/features/i18n.md), [escritorio](docs/es/features/desk.md)
 - [Contribuir](docs/es/CONTRIBUTING.md)
 
 ## Apoyar el proyecto

@@ -63,6 +63,10 @@ PINNED_ES = {
     'foot.tokens': 'tokens hoy',
     'foot.approved': 'aprobadas',
     'foot.denied': 'denegadas',
+    'usage.five_hour': 'Sesión',
+    'usage.week': 'Semana',
+    'usage.week_model': 'Sem. {label}',
+    'usage.reset': 'reinicia en {span}',
     'feed.nothing': 'Sin novedades por ahora.',
     'feed.idle': 'Nadie trabaja ahora.',
     'feed.tasks.one': 'Una tarea en marcha',
@@ -269,7 +273,7 @@ SAMPLES = {
 }
 
 
-@pytest.mark.parametrize("key", sorted(k for k in buddy_i18n.TABLE["es"]))
+@pytest.mark.parametrize("key", sorted(k for k in buddy_i18n.TABLE["es"] if k.startswith("ble.")))
 def test_each_bluetooth_reason_is_recognised_and_translated(key):
     params = SAMPLES.get(key, {})
     spanish = buddy_i18n.t(key, "es", **params)
@@ -378,7 +382,7 @@ def test_the_default_view_is_what_it_was_plus_the_language(tmp_path):
     rig.radio.ready, rig.radio.not_ready_reason = False, "el adaptador hci0 desapareció (¿se desenchufó?)"
     view = rig.view()
     assert set(view) == {"v", "boot", "lang", "ble", "linked", "pairing", "mood", "pet", "sessions", "approvals", "tasks", "working_total",
-                         "tasks_total", "census_total", "tasks_more", "notices", "desk", "clock", "character", "night", "dim", "backlight"}
+                         "tasks_total", "census_total", "tasks_more", "notices", "usage", "desk", "clock", "character", "night", "dim", "backlight"}
     assert view["ble"]["reason"] == "el adaptador hci0 desapareció (¿se desenchufó?)"  # Spanish: untouched
     assert view["pet"]["owner"] == ""  # no owner made up by default
 

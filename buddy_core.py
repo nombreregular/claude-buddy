@@ -1065,6 +1065,91 @@ class NoticeBoard:
                 log.exception("notice listener failed")
 
 
+# --- plan usage ----------------------------------------------------------------------------------
+#
+# How full the account's plan windows are: the session of 5 hours, the week, and the week of one model. Claude Code's status
+# line (tools/usage_tap.py) or the desktop app (its usage card) knows them; whoever reads them posts a whole snapshot to
+# POST /usage (tools/usage_push.py). Each window arrives as a percentage and the SECONDS LEFT until it resets, not a
+# wall-clock time, so the Pi's clock does not matter. Like the other boards this is in memory only. Numbers nobody refreshed
+# for USAGE_STALE_S are not shown at all: a stale percentage is worse than none.
+
+USAGE_KEYS = ("five_hour", "week", "week_model")
+MAX_USAGE_WINDOWS = 4
+MAX_USAGE_LABEL_CHARS = 16  # the model of a "week_model" window ("Fable")
+USAGE_STALE_S = 1800.0  # a snapshot older than this is hidden
+USAGE_MAX_RESETS_IN_S = 8 * 24 * 3600.0
+USAGE_ALERT_LEVELS = (80, 95)  # percent at which the screen leaves a notice, once per window and period
+
+
+@dataclass
+class UsageWindow:
+    key: str  # one of USAGE_KEYS
+    label: str  # "" except for a week_model window
+    pct: float  # 0..100
+    ends: float  # clock when the window resets
+
+
+class UsageBoard:
+    """The last usage snapshot and the threshold crossings it caused, until the screen collects them (`take_alerts`)."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._windows: List[UsageWindow] = []
+        self._at = float("-inf")  # clock of the last snapshot
+        self._levels: Dict[Tuple[str, str], Tuple[float, int]] = {}  # (key, label) -> (period end, alert level reached)
+        self._alerts: List[Tuple[str, str, int, float, float]] = []  # (key, label, level, pct, resets_in)
+        self._listeners: List[Callable[[], None]] = []
+
+    def replace(self, windows: List[Tuple[str, str, float, float]]) -> None:
+        """Take a whole snapshot: [(key, label, pct, resets_in_seconds)], already checked by the caller. pct is clamped to
+        0..100 and the seconds to 0..8 days; a window with nothing left is dropped. Crossing 80 or 95 percent in a period
+        queues an alert, except the first time this board sees a window (a restart must not repeat old news)."""
+        now = self._clock()
+        kept: List[UsageWindow] = []
+        for key, label, pct, resets_in in windows:
+            resets_in = min(max(float(resets_in), 0.0), USAGE_MAX_RESETS_IN_S)
+            if key not in USAGE_KEYS or resets_in <= 0:
+                continue
+            if len(kept) >= MAX_USAGE_WINDOWS:
+                break
+            kept.append(UsageWindow(key, label[:MAX_USAGE_LABEL_CHARS], round(min(max(float(pct), 0.0), 100.0), 1), now + resets_in))
+        for w in kept:
+            level = max([lv for lv in USAGE_ALERT_LEVELS if w.pct >= lv] or [0])
+            known = self._levels.get((w.key, w.label))
+            if known is not None and abs(w.ends - known[0]) <= 120:  # same period (the seconds-left jitter is small)
+                if level > known[1]:
+                    self._alerts.append((w.key, w.label, level, w.pct, w.ends - now))
+                self._levels[(w.key, w.label)] = (known[0], max(level, known[1]))
+            else:  # first sight of this window, or it reset and a new period began
+                self._levels[(w.key, w.label)] = (w.ends, level)
+        self._windows, self._at = kept, now
+        for fn in list(self._listeners):
+            try:
+                fn()
+            except Exception:
+                log.exception("usage listener failed")
+
+    def current(self) -> Optional[Tuple[List[UsageWindow], float]]:
+        """(the windows that have not reset yet, seconds since the snapshot), or None when there is nothing fresh to show."""
+        now = self._clock()
+        if now - self._at > USAGE_STALE_S:
+            return None
+        live = [w for w in self._windows if w.ends > now]
+        return (live, now - self._at) if live else None
+
+    def resets_in(self, window: UsageWindow) -> float:
+        return max(0.0, window.ends - self._clock())
+
+    def take_alerts(self) -> List[Tuple[str, str, int, float, float]]:
+        """The threshold crossings since the last call: (key, label, level, pct, seconds until reset)."""
+        out, self._alerts = self._alerts, []
+        return out
+
+    def subscribe(self, fn: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(fn)
+        return lambda: self._listeners.remove(fn) if fn in self._listeners else None
+
+
 class BuddyCore:
     """Everything the buddy does with the bytes it receives, minus the radio."""
 
@@ -1095,6 +1180,7 @@ class BuddyCore:
         self.packs.cleanup_stale()
         self.tasks = TaskBoard(clock)  # what each session on the Mac says it is doing (tools/context_hook.py)
         self.notices = NoticeBoard(clock)  # short messages Hermes leaves on the screen (POST /notice)
+        self.usage = UsageBoard(clock)  # how full the plan windows are (POST /usage)
         self.time_offset: Optional[float] = None  # desktop epoch minus our wall clock
         self.tz_offset = 0
         self._lines = LineBuffer()

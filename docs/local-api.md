@@ -28,7 +28,7 @@ The token is a file readable only by you (the daemon warns if others can read it
 - Any `Origin` header is refused: clients are scripts, not browsers.
 - `Content-Type: application/json` on `POST`.
 - At most 16 open connections, 16 pending approvals.
-- Request budgets per client and minute, each counted apart so one cannot starve another: **300** for `/approval` and `/session` together, **60** for `/census`, **30** for `/notice`. Past it: `429`.
+- Request budgets per client and minute, each counted apart so one cannot starve another: **300** for `/approval` and `/session` together, **60** for `/census` and `/usage` together, **30** for `/notice`. Past it: `429`.
 - `GET /healthz` answers `ok` with no token (it still checks `Host`).
 
 ### `POST /approval`
@@ -83,11 +83,15 @@ For `said`, `title`, `group` and `parent` one rule: **key absent keeps what the 
 
 Sent by `tools/census.py`: `{"v":1,"source":"mac","seq":N,"ttl":60,"more":0,"rows":[...]}`, at most 8 rows `{id, name, group, state:"working", elapsed, idle?, session?, project?}` with ids starting `run-` or `job-`. A snapshot replaces the previous one of its `source` and expires after `ttl` seconds (clamped to 5..120, default 60). A wrong type is `400`; a number out of range is clamped, never refused; an older `seq` answers `{"ok":true,"stale":true}`. See [features/census.md](features/census.md).
 
+### `POST /usage`: how full the plan is
+
+`{"v":1,"windows":[{"key":"five_hour|week|week_model","label?","pct","resets_in"}]}` (seconds left, not a clock time) -> `200 {"ok":true,"windows":n}`. At most 4 windows, `pct` clamped to 0..100, a wrong type is `400`. A snapshot replaces the last one and disappears from the screen after 30 minutes without a new one. See [features/usage.md](features/usage.md).
+
 ### `POST /notice`, `GET /notice/<id>`, `DELETE /notice/<id>`
 
 `{"title","body?","kind?","ttl?","wake?","id?","source?"}` -> `200 {"ok":true,"id":...,"active":n}`. The state of a notice is `shown`, `dismissed`, `expired`, `withdrawn`, `evicted` or `unknown`. All limits are in [features/notices.md](features/notices.md).
 
-`/session`, `/census` and `/notice` return `404` if the daemon has no board for them, and none of them can approve or deny anything.
+`/session`, `/census`, `/usage` and `/notice` return `404` if the daemon has no board for them, and none of them can approve or deny anything.
 
 ## The screen server (port 8765)
 

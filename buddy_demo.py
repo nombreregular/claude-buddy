@@ -39,6 +39,7 @@ LINES = {
         "runs": ("nightly-backup", "site-migration"),
         "notice_ok": ("Deploy finished", "37 of 40 checks passed", "assistant"),
         "notice_warn": ("Meeting in 10 minutes", "", "assistant"),
+        "model": "Opus",
     },
     "es": {
         "threads": (("Catálogo de la tienda web", "Acme Studio"), ("Arreglar el redondeo de reembolsos", "Acme Studio"),
@@ -48,6 +49,7 @@ LINES = {
         "runs": ("respaldo-nocturno", "migracion-sitio"),
         "notice_ok": ("Terminó el despliegue", "Pasaron 37 de 40 chequeos", "asistente"),
         "notice_warn": ("Reunión en 10 minutos", "", "asistente"),
+        "model": "Opus",
     },
 }
 
@@ -118,6 +120,7 @@ class Demo:
                 self.asked_cycle = cycle
         else:
             want_prompt = False
+        self._usage(elapsed)
         self.tokens += 37
         running = 1 + (1 if s["refund_working"] else 0) + (1 if s["migration"] else 0)
         heartbeat: Dict[str, Any] = {"total": 5, "running": running, "waiting": 1 if want_prompt else 0, "msg": "working",
@@ -126,6 +129,12 @@ class Demo:
             heartbeat["msg"] = "approve: " + PERMISSION["tool"]
             heartbeat["prompt"] = dict(PERMISSION)
         self.core.feed(encode_line(heartbeat))
+
+    def _usage(self, elapsed: float) -> None:
+        """Invented plan numbers: the 5-hour session creeps up, the week and a model's week sit still (the second one amber)."""
+        left = max(60, 3 * 3600 - int(elapsed))
+        self.core.usage.replace([("five_hour", "", 34 + (elapsed // 25) % 8, left), ("week", "", 52, 2 * 86400 + 5 * 3600),
+                                 ("week_model", self.lines["model"], 83, 2 * 86400 + 5 * 3600)])
 
     def _notice(self, which: str, active: bool, text: Any, kind: str, notice_id: str, cycle: int) -> None:
         if active and self.notice_sent[which] != cycle:

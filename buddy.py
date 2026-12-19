@@ -339,7 +339,8 @@ async def start_hermes(args: argparse.Namespace, broker: ApprovalBroker, term: T
     tasks = term.core.tasks if term.core is not None else None  # so sessions on the Mac can report what they do
     notices = term.core.notices if term.core is not None else None  # so Hermes can leave a notice on the screen
     server = HermesServer(broker, token, host=args.hermes_bind, port=args.hermes_port, hosts=names, tasks=tasks,
-                          notices=notices, wake=hub.wake if hub is not None else None)
+                          notices=notices, wake=hub.wake if hub is not None else None,
+                          usage=term.core.usage if term.core is not None else None)
     try:
         await server.start()
     except OSError as exc:

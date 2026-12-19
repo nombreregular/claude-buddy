@@ -41,6 +41,18 @@ on this port can approve anything; the person at the screen (or the keyboard) do
                               400. Its own request budget (CENSUS_RATE_MAX), so the census and the hooks cannot
                               starve each other; bad tokens count in the shared lockout. Same token; nothing here
                               can approve anything; names and folders are never written to a log.
+    POST   /usage             {"v": 1, "windows": [{"key": "five_hour", "pct": 10, "resets_in": 480},
+                                                 {"key": "week", "pct": 63, "resets_in": 20280},
+                                                 {"key": "week_model", "label": "Fable", "pct": 87, "resets_in": 20280}]}
+                              200 {"ok": true, "windows": 3}
+                              How full the account's plan windows are, for the usage meter on the screen: a whole snapshot
+                              that replaces the last one. `key` is five_hour (the 5-hour session), week (all models) or
+                              week_model (one model's week, named by `label`, up to 16 characters); `pct` is 0 to 100 and
+                              `resets_in` the SECONDS LEFT until the window resets (not a clock time, so the Pi's clock does
+                              not matter). At most 4 windows. A percentage or a time out of range is clamped, a wrong type
+                              or shape is a 400. Numbers nobody refreshes for 30 minutes disappear from the screen. Crossing
+                              80 or 95 percent leaves a notice once per window and period. Counted in the census's request
+                              budget; same token; nothing here can approve anything; in memory only.
     POST   /notice            {"title": "La tanda terminó", "body": "...", "kind": "info" | "ok" | "warn", "ttl": 300,
                                "wake": false, "id": "tanda-19", "source": "hermes"}
                               200 {"ok": true, "id": ..., "active": 2}
@@ -92,8 +104,9 @@ from typing import Any, Callable, Deque, Dict, Iterable, Optional
 from urllib.parse import parse_qs
 
 from buddy_core import (CENSUS_TTL_DEFAULT_S, CENSUS_TTL_MAX_S, CENSUS_TTL_MIN_S, MAX_CENSUS_MORE, MAX_CENSUS_ROWS,
-                        MAX_CENSUS_SECONDS, NOTICE_ID_PATTERN, NOTICE_KINDS, NOTICE_SOURCE, NOTICE_TTL_DEFAULT_S,
-                        TASK_STATES, Approval, ApprovalBroker, NoticeBoard, TaskBoard)
+                        MAX_CENSUS_SECONDS, MAX_USAGE_LABEL_CHARS, MAX_USAGE_WINDOWS, NOTICE_ID_PATTERN, NOTICE_KINDS,
+                        NOTICE_SOURCE, NOTICE_TTL_DEFAULT_S, TASK_STATES, USAGE_KEYS, Approval, ApprovalBroker, NoticeBoard,
+                        TaskBoard, UsageBoard, _notice_line)
 from buddy_ui import HttpError, HttpServer, Request
 
 log = logging.getLogger("buddy.hermes")
@@ -186,7 +199,7 @@ class HermesServer(HttpServer):
 
     def __init__(self, broker: ApprovalBroker, token: str, *, host: str, port: int = DEFAULT_PORT,
                  hosts: Iterable[str] = (), tasks: Optional[TaskBoard] = None, notices: Optional[NoticeBoard] = None,
-                 wake: Optional[Callable[[str], Any]] = None) -> None:
+                 wake: Optional[Callable[[str], Any]] = None, usage: Optional[UsageBoard] = None) -> None:
         if not isinstance(token, str) or len(token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the Hermes token needs at least {MIN_TOKEN_CHARS} characters")
         if not host:
@@ -195,6 +208,7 @@ class HermesServer(HttpServer):
         self.broker = broker
         self.tasks = tasks  # the core's TaskBoard; without one, POST /session is a 404
         self.notices = notices  # the core's NoticeBoard; without one, /notice is a 404
+        self.usage = usage  # the core's UsageBoard; without one, /usage is a 404
         self._wake = wake  # UIHub.wake: how a notice that asks for it wakes the dim night screen
         self._token = token.encode("utf-8")
         self._names = {h.strip().lower() for h in hosts if h and h.strip()}  # names also accepted in Host
@@ -234,7 +248,7 @@ class HermesServer(HttpServer):
             raise HttpError(503, "too many connections")
         peer = self._peer(writer)
         method, path = request.method, request.path
-        self._throttle(peer, "census" if path == "/census" else
+        self._throttle(peer, "census" if path in ("/census", "/usage") else
                        "notice" if path == "/notice" or path.startswith("/notice/") else "")
         self._check_host(request, writer)
         if path == "/healthz":
@@ -255,6 +269,11 @@ class HermesServer(HttpServer):
                 raise HttpError(404)
             self._need(method, "POST")
             await self._census(request, writer)
+        elif path == "/usage":
+            if self.usage is None:
+                raise HttpError(404)
+            self._need(method, "POST")
+            await self._usage(request, writer)
         elif path == "/notice":
             if self.notices is None:
                 raise HttpError(404)
@@ -453,6 +472,37 @@ class HermesServer(HttpServer):
         if not fresh:
             answer["stale"] = True
         await self._send(writer, 200, answer)
+
+    async def _usage(self, request: Request, writer: asyncio.StreamWriter) -> None:
+        """Whoever can read the plan limits says how full each window is. A wrong type or shape is a 400 and changes
+        nothing; a percentage or a time out of range is clamped. Nothing here is logged but a count."""
+        assert self.usage is not None
+        data = self._json(request)
+        if not _whole(data.get("v")) or data.get("v") != 1:
+            raise HttpError(400, "v must be 1")
+        raw = data.get("windows")
+        if not isinstance(raw, list) or len(raw) > MAX_USAGE_WINDOWS:
+            raise HttpError(400, f"windows must be a list of at most {MAX_USAGE_WINDOWS}")
+        windows = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise HttpError(400, "each window must be an object")
+            key = item.get("key")
+            if key not in USAGE_KEYS:
+                raise HttpError(400, "key must be one of: " + ", ".join(USAGE_KEYS))
+            label = item.get("label", "")
+            if not isinstance(label, str):
+                raise HttpError(400, "label must be text")
+            numbers = []
+            for name in ("pct", "resets_in"):
+                number = item.get(name)
+                if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
+                    raise HttpError(400, f"{name} must be a finite number")
+                numbers.append(number)
+            windows.append((key, _notice_line(label, MAX_USAGE_LABEL_CHARS), numbers[0], numbers[1]))
+        self.usage.replace(windows)
+        log.debug("usage: %d windows", len(windows))
+        await self._send(writer, 200, {"ok": True, "windows": len(windows)})
 
     async def _notice(self, request: Request, writer: asyncio.StreamWriter) -> None:
         """Hermes leaves a short message on the screen. A wrong type or shape is a 400 and changes nothing; a ttl out of

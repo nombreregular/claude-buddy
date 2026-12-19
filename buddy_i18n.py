@@ -40,6 +40,11 @@ TABLE: Dict[str, Dict[str, str]] = {
         "ble.adapter_gone": "el adaptador {adapter} desapareció (¿se desenchufó?)",
         "ble.bluetoothd_stopped": "bluetoothd se detuvo",
         "ble.adapter_missing": "no encuentro el adaptador {adapter}",
+        "usage.source": "uso",
+        "usage.alert.five_hour": "Sesión de 5 h al {pct}%",
+        "usage.alert.week": "Semana al {pct}%",
+        "usage.alert.week_model": "Semana de {label} al {pct}%",
+        "usage.alert.resets": "Se reinicia en {span}.",
     },
     "en": {
         "ble.dbus_connect": "cannot connect to the system D-Bus: {detail}",
@@ -55,6 +60,11 @@ TABLE: Dict[str, Dict[str, str]] = {
         "ble.adapter_gone": "adapter {adapter} disappeared (was it unplugged?)",
         "ble.bluetoothd_stopped": "bluetoothd stopped",
         "ble.adapter_missing": "cannot find adapter {adapter}",
+        "usage.source": "usage",
+        "usage.alert.five_hour": "5-hour session at {pct}%",
+        "usage.alert.week": "Week at {pct}%",
+        "usage.alert.week_model": "{label} week at {pct}%",
+        "usage.alert.resets": "Resets in {span}.",
     },
 }
 

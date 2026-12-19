@@ -237,6 +237,26 @@ body.pack #tv-said::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--b
 #task-view.notice.tall .tv-name{height:auto;max-height:100px;font-size:19px;line-height:20px;-webkit-line-clamp:5}
 .pills{display:flex;gap:10px;flex-wrap:wrap}
 .foot{margin-top:auto;display:flex;gap:10px;flex-wrap:wrap}
+/* con el medidor a la vista ocupa el lugar de la fila de abajo y el mensaje se acorta lo justo para que nada se apriete */
+body.has-usage .foot{display:none}
+body.has-usage #feed{height:268px}
+body.has-usage #feed-list.tasks{max-height:203px}
+/* el medidor de uso del plan: una casilla por ventana (sesión de 5 h, semana, semana de un modelo). La barra solo se anima con transform. */
+.usage{display:none;gap:10px}
+.usage.on{display:flex}
+.usage.old{opacity:.55}
+.um{flex:1 1 0;min-width:0;display:none;flex-direction:column;gap:3px;padding:6px 10px 7px;border-radius:18px;
+  background:color-mix(in srgb,var(--accent-real) 12%,rgba(255,255,255,.04));font-size:12px;font-weight:700;color:var(--bone-2)}
+.um.on{display:flex}
+.um-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap}
+.um-n{overflow:hidden;text-overflow:ellipsis}
+.um-h b{font-size:17px;line-height:1;color:var(--bone);font-variant-numeric:tabular-nums}
+.um-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+.um-bar i{display:block;width:100%;height:100%;border-radius:3px;background:var(--busy);transform-origin:0 50%;transform:scaleX(0);transition:transform .6s ease-out}
+.um.mid .um-bar i{background:var(--attn)}
+.um.hi .um-bar i{background:var(--no)}
+.um.hi .um-h b{color:var(--no)}
+.um-r{font-size:11px;font-weight:600;color:var(--bone-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* la placa de Buddy, a sus pies */
 #plate{position:absolute;left:20px;width:300px;top:370px;display:none;flex-direction:column;align-items:center;gap:9px;z-index:2}
@@ -717,6 +737,12 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
           <span class="pill"><b id="n-running">0</b><span data-i18n="pill.running">trabajan</span></span>
           <span class="pill" id="t-waiting"><b id="n-waiting">0</b><span data-i18n="pill.waiting">esperan</span></span>
         </div>
+        <div class="usage" id="usage">
+          <div class="um"><div class="um-h"><span class="um-n"></span><b></b></div><div class="um-bar"><i></i></div><div class="um-r"></div></div>
+          <div class="um"><div class="um-h"><span class="um-n"></span><b></b></div><div class="um-bar"><i></i></div><div class="um-r"></div></div>
+          <div class="um"><div class="um-h"><span class="um-n"></span><b></b></div><div class="um-bar"><i></i></div><div class="um-r"></div></div>
+          <div class="um"><div class="um-h"><span class="um-n"></span><b></b></div><div class="um-bar"><i></i></div><div class="um-r"></div></div>
+        </div>
         <div class="foot">
           <span class="pill sm"><b id="f-tokens">0</b><span data-i18n="foot.tokens">tokens hoy</span></span>
           <span class="pill sm"><b id="f-ok">0</b><span data-i18n="foot.approved">aprobadas</span></span>
@@ -809,6 +835,7 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
       'plate.owner': 'de {owner}', 'plate.level': 'Nivel {n}',
       'pill.sessions': 'sesiones', 'pill.running': 'trabajan', 'pill.waiting': 'esperan',
       'foot.tokens': 'tokens hoy', 'foot.approved': 'aprobadas', 'foot.denied': 'denegadas',
+      'usage.five_hour': 'Sesión', 'usage.week': 'Semana', 'usage.week_model': 'Sem. {label}', 'usage.reset': 'reinicia en {span}',
       'feed.nothing': 'Sin novedades por ahora.',
       'feed.idle': 'Nadie trabaja ahora.', 'feed.tasks.one': 'Una tarea en marcha', 'feed.tasks.other': '{n} tareas en marcha',
       'feed.notices.one': 'Un aviso', 'feed.notices.other': '{n} avisos',
@@ -856,6 +883,7 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
       'plate.owner': 'belongs to {owner}', 'plate.level': 'Level {n}',
       'pill.sessions': 'sessions', 'pill.running': 'working', 'pill.waiting': 'waiting',
       'foot.tokens': 'tokens today', 'foot.approved': 'approved', 'foot.denied': 'denied',
+      'usage.five_hour': 'Session', 'usage.week': 'Week', 'usage.week_model': '{label} wk', 'usage.reset': 'resets in {span}',
       'feed.nothing': 'Nothing new for now.',
       'feed.idle': 'Nothing is running right now.', 'feed.tasks.one': 'One task running', 'feed.tasks.other': '{n} tasks running',
       'feed.notices.one': 'One notice', 'feed.notices.other': '{n} notices',
@@ -1460,6 +1488,34 @@ body[data-screen=ask] #dim{opacity:0;pointer-events:none;transition:opacity 0s}
     setText($('f-tokens'), fmtCount(s.tokens_today));
     setText($('f-ok'), String(p.approvals || 0));
     setText($('f-no'), String(p.denials || 0));
+    renderUsage(v.usage);
+  }
+
+  /* ---------------- medidor de uso ----------------
+     view.usage es null (nadie mandó números frescos: no se dibuja nada) o {windows: [{key, pct, resets_min, label?}], age_min}.
+     Una casilla por ventana: nombre, porcentaje, barra y cuándo se reinicia. Ámbar desde el 80 %, rojo desde el 95 %. Si los números
+     tienen más de 15 minutos se atenúan. Todo se escribe como texto; la barra solo mueve su transform. */
+  var USAGE_MID = 80, USAGE_HI = 95, USAGE_OLD_MIN = 15;
+  function renderUsage(u) {
+    var box = $('usage'), cells = box.children;
+    var ws = u && Array.isArray(u.windows) ? u.windows.slice(0, cells.length) : [];
+    box.classList.toggle('on', ws.length > 0);
+    document.body.classList.toggle('has-usage', ws.length > 0);
+    box.classList.toggle('old', ws.length > 0 && whole(u.age_min) >= USAGE_OLD_MIN);
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i], w = ws[i];
+      c.classList.toggle('on', !!w);
+      if (!w) continue;
+      var pct = Math.max(0, Math.min(100, Number(w.pct) || 0));
+      var name = w.key === 'week_model' ? t('usage.week_model', { label: String(w.label || '?') })
+        : w.key === 'week' ? t('usage.week') : t('usage.five_hour');
+      c.classList.toggle('mid', pct >= USAGE_MID && pct < USAGE_HI);
+      c.classList.toggle('hi', pct >= USAGE_HI);
+      setText(c.querySelector('.um-n'), name);
+      setText(c.querySelector('b'), Math.round(pct) + '%');
+      setText(c.querySelector('.um-r'), t('usage.reset', { span: spanText(whole(w.resets_min) * 60) }));
+      c.querySelector('.um-bar i').style.transform = 'scaleX(' + (pct / 100).toFixed(3) + ')';
+    }
   }
 
   /* ---------------- avisos ----------------

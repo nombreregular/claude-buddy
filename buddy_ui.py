@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import secrets
 import time
@@ -41,6 +42,7 @@ from buddy_closet import DEFAULT_EVERY_H, Closet, Costume
 from buddy_closet import stamp as closet_stamp
 from buddy_core import DECISIONS, TOKENS_PER_LEVEL
 from buddy_i18n import DEFAULT_LANG, ble_reason, normalize
+from buddy_i18n import t as say
 
 log = logging.getLogger("buddy.ui")
 
@@ -169,6 +171,7 @@ class UIHub:
         self._scheduled = False
         self._unsubscribe: Optional[Callable[[], None]] = None
         self._unsubscribe_notices: Optional[Callable[[], None]] = None
+        self._unsubscribe_usage: Optional[Callable[[], None]] = None
         # per slot ("pack", "costume"): (pack name, manifest (mtime_ns, size), what the manifest says: see _read_manifest)
         self._packs: Dict[str, Tuple[str, Tuple[int, int], Optional[Dict[str, Any]]]] = {}
         self._awake_until = float("-inf")  # on self._clock
@@ -209,6 +212,9 @@ class UIHub:
         board = getattr(core, "notices", None)
         if board is not None:  # a notice that arrives, is dismissed or is withdrawn reaches the screen at once
             self._unsubscribe_notices = board.subscribe(self.touch)
+        usage = getattr(core, "usage", None)
+        if usage is not None:  # a new snapshot reaches the screen at once
+            self._unsubscribe_usage = usage.subscribe(self.touch)
         self._start_closet()
 
     def unbind(self) -> None:
@@ -221,6 +227,9 @@ class UIHub:
         if self._unsubscribe_desk is not None:
             self._unsubscribe_desk()
             self._unsubscribe_desk = None
+        if self._unsubscribe_usage is not None:
+            self._unsubscribe_usage()
+            self._unsubscribe_usage = None
 
     def close(self) -> None:
         """The daemon is stopping: no more timers, and the panel goes back to its day brightness for good (nothing
@@ -638,6 +647,7 @@ class UIHub:
             **totals,
             "notices": self._notices_view(),
             "desk": self.desk.view() if self.desk is not None else None,
+            "usage": self._usage_view(),
             "clock": self._clock_text(),
             "character": self.character(),
             "night": self._is_night(),  # inside the night window, awake or not: the page keeps it awake while it is touched
@@ -691,6 +701,37 @@ class UIHub:
                   "census_total": len(census) + unlisted, "tasks_more": total - len(shown)}
         return view, totals
 
+    def _usage_view(self) -> Optional[Dict[str, Any]]:
+        """How full the plan windows are (see buddy_core.UsageBoard): {"windows": [{key, pct, resets_min, label?}], "age_min"},
+        or None when nobody has posted fresh numbers. Times are whole minutes, so the view does not change every second."""
+        board = getattr(self.core, "usage", None)
+        current = board.current() if board is not None else None
+        if current is None:
+            return None
+        windows, age = current
+        out = []
+        for w in windows:
+            entry: Dict[str, Any] = {"key": w.key, "pct": w.pct, "resets_min": max(1, math.ceil(board.resets_in(w) / 60))}
+            if w.label:
+                entry["label"] = w.label
+            out.append(entry)
+        return {"windows": out, "age_min": int(age // 60)}
+
+    def _sync_usage_alerts(self) -> None:
+        """A window that crossed 80 or 95 percent leaves a notice (once per window and period; the board decides)."""
+        usage, notices = getattr(self.core, "usage", None), getattr(self.core, "notices", None)
+        if usage is None or notices is None:
+            return
+        for key, label, level, pct, resets_in in usage.take_alerts():
+            minutes = max(1, math.ceil(resets_in / 60))
+            span = f"{minutes // 1440} d" if minutes >= 2880 else f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
+            try:
+                notices.add(title=say("usage.alert." + key, self.lang, pct=int(pct), label=label),
+                            body=say("usage.alert.resets", self.lang, span=span),
+                            kind="warn", ttl=900, source=say("usage.source", self.lang), notice_id=f"uso-{key}-{level}")
+            except ValueError:
+                log.exception("could not leave a usage notice")
+
     def _notices_view(self) -> List[Dict[str, Any]]:
         """The notices Hermes left (see buddy_core.NoticeBoard), newest first, at most MAX_NOTICES: each is
         {id, title, kind, source, age, rev} plus `body` only when it has one. `age` is whole seconds since it was last
@@ -728,6 +769,7 @@ class UIHub:
             return False
         self._sync_night()  # first: the view below must say whether the backlight is still ours
         self._sync_closet()  # and who is wearing what
+        self._sync_usage_alerts()  # and the plan windows that just crossed a threshold
         text = json.dumps(self.view(), separators=(",", ":"), sort_keys=True)  # ASCII only
         if text == self._last:
             return False
