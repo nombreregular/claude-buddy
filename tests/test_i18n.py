@@ -127,6 +127,15 @@ PINNED_ES = {
     'toast.failed': 'No se pudo enviar ({status})',
     'offline.title': 'Sin conexión con el buddy',
     'offline.retry': 'Reintentando…',
+    'desk.open': 'Escritorio',
+    'desk.title': 'Escritorio',
+    'desk.prender_pc': 'Prender la PC',
+    'desk.monitor_pc': 'Monitor a la PC',
+    'desk.monitor_mac': 'Monitor a la Mac',
+    'desk.sending': 'Enviando…',
+    'desk.sent': 'Enviado',
+    'desk.failed': 'No contestó',
+    'desk.busy': 'Ya va',
 }
 
 # the same in both languages on purpose: a proper noun or a unit
@@ -369,7 +378,7 @@ def test_the_default_view_is_what_it_was_plus_the_language(tmp_path):
     rig.radio.ready, rig.radio.not_ready_reason = False, "el adaptador hci0 desapareció (¿se desenchufó?)"
     view = rig.view()
     assert set(view) == {"v", "boot", "lang", "ble", "linked", "pairing", "mood", "pet", "sessions", "approvals", "tasks", "working_total",
-                         "tasks_total", "census_total", "tasks_more", "notices", "clock", "character", "night", "dim", "backlight"}
+                         "tasks_total", "census_total", "tasks_more", "notices", "desk", "clock", "character", "night", "dim", "backlight"}
     assert view["ble"]["reason"] == "el adaptador hci0 desapareció (¿se desenchufó?)"  # Spanish: untouched
     assert view["pet"]["owner"] == ""  # no owner made up by default
 

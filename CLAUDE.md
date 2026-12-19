@@ -424,6 +424,18 @@ desconocido cae en `es`.
   reglas de "Siempre" y la pista "en <carpeta>" que SÍ se ven en pantalla; `tools/context_hook.py` marca `(código)` y `[oculto]`.
 - Las demos usan nombres inventados en los dos idiomas (Acme Studio, web-tienda, api-pagos, Ana), nunca datos reales.
 
+## Escritorio (dic 2026, opcional)
+
+Pedido del dueño: desde la pantalla, prender la PC y pasar el monitor entre la PC y la Mac. `buddy_desk.py` (solo stdlib): `--desk
+auto|off|ARCHIVO` (`~/.config/claude-buddy/desk.json`, 0600: `webhook` de Home Assistant y `buttons` opcional). La página abre el
+panel con la píldora "Escritorio" de la barra de arriba (solo en la pantalla principal y si `view.desk` no es null) y cada botón
+manda `POST /desk {"button"}` al servidor de la pantalla (loopback, token, Host/Origin, JSON, su propio cubo de 10 por 10 s). El
+daemon manda a HA `{"accion": "prender_pc"|"monitor_pc"|"monitor_mac"}` en segundo plano (3 s, sin reintentos, sin redirecciones
+ni proxies, 4 s de enfriamiento por botón) y `view.desk` = `{buttons, last: {button, state: sending|sent|failed, age}|null}`.
+**Nunca aprueba nada ni toca el broker**; la URL no se loguea (solo el host). HA hace el trabajo (WoL; a la PC lo manda la Mac por SSH con m1ddc, a la Mac lo manda la PC por HASS.Agent con
+ControlMyMonitor): automatización y pasos en `docs/es/features/desk.md`. Pruebas: `tests/test_desk.py`. Demos: `?demo=desk`,
+`desk-sent`, `&desk=1` lo abre. Sin probar con el dedo ni contra el HA real.
+
 ## Operar el Pi por SSH (gotchas)
 
 - Nunca `pkill -f <patrón>` dentro de un `ssh '...'` si el patrón aparece literal en ese mismo comando: mata la
