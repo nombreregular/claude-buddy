@@ -432,7 +432,7 @@ panel con la píldora "Escritorio" de la barra de arriba (solo en la pantalla pr
 manda `POST /desk {"button"}` al servidor de la pantalla (loopback, token, Host/Origin, JSON, su propio cubo de 10 por 10 s). El
 daemon manda a HA `{"accion": "prender_pc"|"monitor_pc"|"monitor_mac"}` en segundo plano (3 s, sin reintentos, sin redirecciones
 ni proxies, 4 s de enfriamiento por botón) y `view.desk` = `{buttons, last: {button, state: sending|sent|failed, age}|null}`.
-**Nunca aprueba nada ni toca el broker**; la URL no se loguea (solo el host). HA hace el trabajo (WoL + HASS.Agent con
+**Nunca aprueba nada ni toca el broker**; la URL no se loguea (solo el host). HA hace el trabajo (WoL; a la PC lo manda la Mac por SSH con m1ddc, a la Mac lo manda la PC por HASS.Agent con
 ControlMyMonitor): automatización y pasos en `docs/es/features/desk.md`. Pruebas: `tests/test_desk.py`. Demos: `?demo=desk`,
 `desk-sent`, `&desk=1` lo abre. Sin probar con el dedo ni contra el HA real.
 

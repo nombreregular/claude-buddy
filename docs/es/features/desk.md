@@ -2,7 +2,7 @@
 
 Un panel en la pantalla con botones para la compu que está al lado de la Pi: **Prender la PC**, **Monitor a la PC** y **Monitor a la Mac**. Se abre con la píldora **Escritorio** de la barra de arriba, ocupa el lugar de la lista de hilos y se cierra con **Volver** (o solo a los 25 s). Un permiso que llega lo cierra, como al detalle de un hilo. Apagado si no lo configurás.
 
-Buddy no hace nada de eso por su cuenta. Cada botón le avisa a Home Assistant por un **webhook** y una automatización de HA hace el trabajo (Wake-on-LAN, y cambiar la entrada del monitor a través del agente de la PC). Buddy no guarda ningún token de Home Assistant: quien se lleve la tarjeta SD puede, como mucho, prender la PC o mover el monitor.
+Buddy no hace nada de eso por su cuenta. Cada botón le avisa a Home Assistant por un **webhook** y una automatización de HA hace el trabajo (Wake-on-LAN, y pedirle a la Mac o a la PC que cambie la entrada del monitor). Buddy no guarda ningún token de Home Assistant: quien se lleve la tarjeta SD puede, como mucho, prender la PC o mover el monitor.
 
 ## Qué manda Buddy
 
@@ -42,14 +42,38 @@ journalctl --user-unit claude-buddy -n 20    # "Escritorio: Home Assistant en 19
 
 `--desk auto` (por defecto) usa ese archivo si existe y si no queda apagado sin decir nada; `--desk off` lo ignora; `--desk <archivo>` lee otro. Un archivo que falta o está mal es una línea de advertencia y el daemon sigue sin el panel. Sin pantalla (`--no-ui`) no hay panel.
 
+## Quién mueve el monitor
+
+El monitor se cambia por DDC/CI (código VCP 60, la entrada), y muchos monitores **solo escuchan a la compu que están mostrando**: por la entrada inactiva ignoran todo. Así que cada sentido lo manda una compu distinta:
+
+| Botón | Quién lo manda | Con qué |
+|---|---|---|
+| Monitor a la PC | la **Mac** (el monitor la está mostrando) | `m1ddc`, pedido por Home Assistant por SSH con una llave limitada a un solo script |
+| Monitor a la Mac | la **PC** (el monitor la está mostrando) | ControlMyMonitor, pedido por Home Assistant a HASS.Agent por MQTT |
+
+Los códigos de entrada son los de tu monitor. En el equipo de referencia la PC va por DisplayPort (**15**) y la Mac por HDMI (**17**); los comunes son 15 = DisplayPort 1, 16 = DisplayPort 2, 17 = HDMI 1, 18 = HDMI 2, 27 = USB-C. Confirmalos antes con `ControlMyMonitor.exe /GetValue <monitor> 60` o `m1ddc get input` desde la compu que se está viendo.
+
+Como "Monitor a la PC" sale de la Mac, **la Mac tiene que estar despierta y en la red** (ver abajo). Si está dormida, el botón no hace nada.
+
 ## En Home Assistant: la automatización
 
-Supone dos cosas que ya tenés o que salen de los pasos de Windows de abajo:
+Supone tres cosas que salen de los pasos de abajo:
 
-- un botón de Wake-on-LAN para la PC (la integración **Wake on LAN** crea `button.wake_on_lan_<mac>`), y
-- dos botones que publica HASS.Agent desde la PC por MQTT: `button.<pc>_monitor_pc` y `button.<pc>_monitor_mac`.
+- un botón de Wake-on-LAN para la PC (la integración **Wake on LAN** crea `button.wake_on_lan_<mac>`),
+- un `shell_command` que le pide a la Mac pasar el monitor a la PC, y
+- el botón que publica HASS.Agent desde la PC: `button.<pc>_monitor_mac`. Además dice si la PC está en línea: un botón de HASS.Agent está en `unknown` hasta que se aprieta y en `unavailable` cuando el agente no está conectado.
 
-Ajustes > Automatizaciones > Crear > Editar en YAML. Cambiá el id del webhook y los tres `entity_id`:
+En `configuration.yaml` (o en un paquete):
+
+```yaml
+shell_command:
+  # La llave solo puede correr el script de la Mac (command= en authorized_keys): "pc" es lo único que se le pide.
+  buddy_monitor_pc: >-
+    ssh -i /config/.ssh/buddy_desk -o BatchMode=yes -o ConnectTimeout=5
+    -o UserKnownHostsFile=/config/.ssh/known_hosts usuario@mac.local pc
+```
+
+Ajustes > Automatizaciones > Crear > Editar en YAML. Cambiá el id del webhook y los `entity_id`:
 
 ```yaml
 alias: Buddy - escritorio
@@ -64,7 +88,6 @@ triggers:
 variables:
   accion: "{{ trigger.json.accion | default('') }}"
   wol: button.wake_on_lan_aa_bb_cc_dd_ee_ff
-  a_la_pc: button.pc_monitor_pc
   a_la_mac: button.pc_monitor_mac
 actions:
   - choose:
@@ -74,17 +97,17 @@ actions:
             target: { entity_id: "{{ wol }}" }
       - conditions: "{{ accion == 'monitor_pc' }}"
         sequence:
-          # Si la PC está apagada (HASS.Agent no está en línea), primero se prende y se espera al agente.
-          - if: "{{ is_state(a_la_pc, 'unavailable') }}"
+          # Si la PC está apagada (HASS.Agent no está en línea), primero se prende y se espera a que Windows esté arriba:
+          # con la PC sin señal el monitor rebota solo a la Mac.
+          - if: "{{ is_state(a_la_mac, 'unavailable') }}"
             then:
               - action: button.press
                 target: { entity_id: "{{ wol }}" }
-              - wait_template: "{{ not is_state(a_la_pc, 'unavailable') }}"
+              - wait_template: "{{ not is_state(a_la_mac, 'unavailable') }}"
                 timeout: "00:03:00"
                 continue_on_timeout: false
-              - delay: "00:00:05"   # que Windows ya esté mandando imagen por HDMI
-          - action: button.press
-            target: { entity_id: "{{ a_la_pc }}" }
+              - delay: "00:00:05"
+          - action: shell_command.buddy_monitor_pc
       - conditions: "{{ accion == 'monitor_mac' }}"
         sequence:
           # Con la PC apagada el monitor ya vuelve solo a la Mac (no tiene señal): no hay nada que hacer.
@@ -100,30 +123,36 @@ actions:
 curl -X POST -H 'Content-Type: application/json' -d '{"accion":"monitor_mac"}' http://<ha>:8123/api/webhook/<id>
 ```
 
-## En la PC (Windows): HASS.Agent, MQTT y ControlMyMonitor
+## En la Mac: el script y la llave de Home Assistant
 
-El monitor se cambia por DDC/CI desde la compu que **está mostrando** en ese momento; muchos monitores ignoran DDC por la entrada que no está activa. Por eso "Monitor a la Mac" lo hace la PC. Para "Monitor a la PC" la automatización también le pide a la PC: probá primero que tu monitor acepte ese pedido estando en la Mac (paso 4); si no lo acepta, mirá "Si el monitor ignora a la PC" abajo.
+1. `brew install m1ddc` y buscá el serial del monitor: `m1ddc display list all detailed` (*AN Serial*). Con el serial el script lo encuentra aunque cambie el número de pantalla.
+2. Un script que solo acepta lo que Home Assistant puede pedir, por ejemplo `~/.local/bin/monitor-desde-ha`:
+   ```zsh
+   #!/bin/zsh
+   # Corre como command= de la llave de Home Assistant: SSH_ORIGINAL_COMMAND es lo que pidió.
+   case "${SSH_ORIGINAL_COMMAND:-}" in
+     pc) exec /opt/homebrew/bin/m1ddc display serial=<serial> set input 15 ;;
+     *)  echo "no" >&2; exit 2 ;;
+   esac
+   ```
+3. Una llave propia para esto en Home Assistant (`ssh-keygen -t ed25519 -N '' -f /config/.ssh/buddy_desk` dentro del contenedor) y su `.pub` en `~/.ssh/authorized_keys` de la Mac, limitada:
+   ```
+   command="/Users/<vos>/.local/bin/monitor-desde-ha",restrict,from="<ip de HA>" ssh-ed25519 AAAA... home-assistant-buddy
+   ```
+   Con `restrict` no hay terminal, reenvío de puertos ni agente; `from=` la deja entrar solo desde la IP de Home Assistant.
+4. *Sesión remota* (Ajustes > General > Compartir) prendida. La primera vez, desde el contenedor de HA: `ssh -i /config/.ssh/buddy_desk -o UserKnownHostsFile=/config/.ssh/known_hosts usuario@mac.local pc` para aceptar la huella.
+5. **Que no se duerma.** Con corriente, Ajustes > Batería > Opciones: *Evitar el reposo automático cuando la pantalla está apagada* y *Activar con acceso a la red*. Con la tapa cerrada una MacBook duerme salvo en modo "tapa cerrada" (corriente + pantalla externa + teclado), y al pasar el monitor a la PC puede perder la pantalla y dormirse igual; `sudo pmset -a disablesleep 1` lo evita del todo (también a batería: ojo con meterla en una mochila).
+
+## En la PC (Windows): HASS.Agent, MQTT y ControlMyMonitor
 
 1. **Wake-on-LAN de verdad.** En la BIOS/UEFI: *Wake on LAN* o *Power On by PCI-E* encendido y *ErP* apagado. En Windows: Administrador de dispositivos > el adaptador de red > Administración de energía: *Permitir que este dispositivo reactive el equipo* y *Solo permitir un paquete mágico*; en Opciones avanzadas, *Wake on Magic Packet* = Habilitado. Panel de control > Opciones de energía > Elegir el comportamiento de los botones: desmarcá **Activar inicio rápido** (con inicio rápido un "apagar" no deja la placa escuchando). Probá apagándola y apretando el botón de WoL en Home Assistant.
 2. **Un broker MQTT** (si Home Assistant no tiene uno). Con Home Assistant en Docker, un contenedor `eclipse-mosquitto:2` en la misma máquina, puerto 1883, `allow_anonymous false` y un usuario: `docker exec -it mosquitto mosquitto_passwd -c /mosquitto/config/passwd hassagent`. En Home Assistant: Ajustes > Dispositivos y servicios > Agregar integración > **MQTT**, broker `127.0.0.1`, ese usuario.
-3. **ControlMyMonitor** (NirSoft, gratis, portable): bajalo de nirsoft.net y descomprimilo en `C:\Tools\ControlMyMonitor\`. En una terminal ahí:
-   ```bat
-   ControlMyMonitor.exe /smonitors
-   ```
-   Anotá el *Monitor Device Name* del monitor (algo como `\\.\DISPLAY1\Monitor0`).
-4. **Probá el cambio a mano** con el monitor mostrando la PC: `ControlMyMonitor.exe /SetValue "\\.\DISPLAY1\Monitor0" 60 15` tiene que pasarlo a la entrada de la Mac (60 es el código VCP de la entrada; 15 = DisplayPort 1, 17 = HDMI 1, 18 = HDMI 2, 27 = USB-C; usá los de tu monitor). Después, con el monitor mostrando la Mac, `... 60 17` desde la PC: si vuelve a la PC, tu monitor acepta DDC por la entrada inactiva y la PC sola alcanza.
-5. **HASS.Agent** (2.x, github.com/hass-agent/HASS.Agent): instalalo con tu usuario. En el asistente, **MQTT**: broker = la IP de la LAN de Home Assistant, puerto 1883, el usuario del paso 2, nombre de dispositivo `pc` (o el que quieras: es el prefijo de los `button.*`). La API de Home Assistant (token) **no hace falta** para esto: podés saltearla. Activá *Iniciar al iniciar sesión*.
-6. **Dos comandos** en HASS.Agent > Commands > Add new, tipo **CustomCommand**:
-   - nombre `monitor_pc`: `"C:\Tools\ControlMyMonitor\ControlMyMonitor.exe" /SetValue "\\.\DISPLAY1\Monitor0" 60 17`
-   - nombre `monitor_mac`: `"C:\Tools\ControlMyMonitor\ControlMyMonitor.exe" /SetValue "\\.\DISPLAY1\Monitor0" 60 15`
-
-   Guardá (*Store and activate commands*). En Home Assistant aparecen solos como `button.pc_monitor_pc` y `button.pc_monitor_mac` dentro del dispositivo de la PC.
-7. **Sesión iniciada.** HASS.Agent corre en tu sesión: si la PC arranca y se queda en la pantalla de inicio de sesión, los botones siguen `unavailable` y "Monitor a la PC" espera hasta 3 min y se rinde. O dejás inicio de sesión automático (`netplwiz`, o Autologon de Sysinternals) o, después de prender, entrás vos y tocás el botón otra vez. El *Satellite Service* de HASS.Agent corre sin sesión, pero como servicio no ve los monitores: no sirve para ControlMyMonitor.
-8. **Probá** desde Home Assistant (Herramientas para desarrolladores > Acciones > `button.press`) y después desde la pantalla de Buddy.
-
-### Si el monitor ignora a la PC por la entrada inactiva
-
-Entonces "Monitor a la PC" lo tiene que hacer la Mac, que es la que está mostrando. En la Mac, `m1ddc display serial=<serial> set input 17` lo hace (`m1ddc display list all detailed` da el serial). Para que Home Assistant se lo pida sin guardar ningún token, la vía más chica es una llave SSH de Home Assistant en la Mac limitada con `command="..."` en `authorized_keys` a un script que solo acepta `pc` o `mac`, y un `shell_command` en Home Assistant que lo llame. Agregalo como primer paso de la rama `monitor_pc` y dejá el botón de HASS.Agent como respaldo.
+3. **ControlMyMonitor** (NirSoft, gratis, portable): bajalo de nirsoft.net y descomprimilo en `C:\Tools\ControlMyMonitor\`. `ControlMyMonitor.exe /smonitors` da el *Monitor Device Name* (algo como `\\.\DISPLAY1\Monitor0`).
+4. **Probá a mano** con el monitor mostrando la PC: `ControlMyMonitor.exe /SetValue "\\.\DISPLAY1\Monitor0" 60 17` tiene que pasarlo a la Mac (17 en el equipo de referencia; usá el código de la entrada de tu Mac).
+5. **HASS.Agent** (2.x, github.com/hass-agent/HASS.Agent): instalalo con tu usuario. En el asistente, **MQTT**: broker = la IP de la LAN de Home Assistant, puerto 1883, el usuario del paso 2, nombre de dispositivo `pc` (o el que quieras: es el prefijo de los `button.*`). La API de Home Assistant (token) **no hace falta**: podés saltearla. Activá *Iniciar al iniciar sesión*.
+6. **Un comando** en HASS.Agent > Commands > Add new, tipo **CustomCommand**, nombre `monitor_mac`: `"C:\Tools\ControlMyMonitor\ControlMyMonitor.exe" /SetValue "\\.\DISPLAY1\Monitor0" 60 17`. Guardá (*Store and activate commands*); en Home Assistant aparece como `button.pc_monitor_mac`. (Un `monitor_pc` desde la PC no sirve: cuando hace falta, el monitor está mostrando la Mac y no la escucha.)
+7. **Sesión iniciada.** HASS.Agent corre en tu sesión: si la PC arranca y se queda en la pantalla de inicio de sesión, el botón sigue `unavailable` y "Monitor a la PC" espera hasta 3 min y se rinde. O dejás inicio de sesión automático (`netplwiz`, o Autologon de Sysinternals) o, después de prender, entrás vos y tocás el botón otra vez. El *Satellite Service* de HASS.Agent corre sin sesión, pero como servicio no ve los monitores: no sirve para ControlMyMonitor.
+8. **Probá** desde Home Assistant (Herramientas para desarrolladores > Acciones) y después desde la pantalla de Buddy.
 
 ## Lo que no hace
 

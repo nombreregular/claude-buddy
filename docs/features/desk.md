@@ -2,7 +2,7 @@
 
 A panel on the screen with buttons for the computer next to the Pi: **Wake the PC**, **Monitor to the PC** and **Monitor to the Mac** ("Prender la PC", "Monitor a la PC", "Monitor a la Mac" in Spanish). The **Desk** pill in the top bar opens it in place of the thread list; **Back** closes it (or it closes by itself after 25 s). A permission request closes it, like a thread's detail. Off unless you set it up.
 
-Buddy does none of that itself. Each button tells Home Assistant through a **webhook** and an automation there does the work (Wake-on-LAN, and switching the monitor input through the PC's agent). Buddy keeps no Home Assistant token: whoever takes the SD card can, at worst, wake the PC or flip the monitor.
+Buddy does none of that itself. Each button tells Home Assistant through a **webhook** and an automation there does the work (Wake-on-LAN, and asking the Mac or the PC to switch the monitor input). Buddy keeps no Home Assistant token: whoever takes the SD card can, at worst, wake the PC or flip the monitor.
 
 ## What Buddy sends
 
@@ -35,11 +35,11 @@ A tap is a `POST` with a JSON body to one webhook:
 
 Put it at `~/.config/claude-buddy/desk.json`, `chmod 600`, and restart the daemon (`systemctl --user restart claude-buddy`); the journal says `Escritorio: Home Assistant en <host>, botones ...`. `--desk auto` (the default) uses that file if it exists, `--desk off` ignores it, `--desk <file>` reads another. A missing or wrong file is one warning and the daemon goes on without the panel. No screen (`--no-ui`), no panel.
 
-## In Home Assistant and on the PC
+## Who switches the monitor
 
-The automation (webhook trigger, `local_only: true`, a `choose` on `trigger.json.accion`), the Wake-on-LAN checklist and the Windows side (MQTT broker, HASS.Agent with two CustomCommands that run NirSoft ControlMyMonitor `/SetValue <monitor> 60 <input>`) are in the Spanish page, step by step: [docs/es/features/desk.md](../es/features/desk.md). The YAML is the same in both languages.
+The monitor input is changed over DDC/CI (VCP code 60), and many monitors **only listen to the computer they are showing**. So each direction is sent by a different computer: "Monitor to the PC" by the **Mac** (`m1ddc`, asked by Home Assistant over SSH with a key locked to one script), "Monitor to the Mac" by the **PC** (NirSoft ControlMyMonitor, asked through HASS.Agent over MQTT). In the reference setup the PC is on DisplayPort (15) and the Mac on HDMI (17); use your monitor's codes. Because the Mac sends one direction, it has to stay awake and on the network.
 
-Why the PC switches the monitor: DDC/CI commands are best sent from the computer the monitor is **showing**; many monitors ignore them on an inactive input. Test yours (step 4 there). If it ignores the PC while showing the Mac, let the Mac do "Monitor to the PC" (`m1ddc display serial=<serial> set input 17`) through a forced-command SSH key from Home Assistant, and keep the HASS.Agent button as the fallback.
+The automation (webhook trigger, `local_only: true`, a `choose` on `trigger.json.accion`), the `shell_command`, the Mac's forced-command key, the Wake-on-LAN checklist and the Windows side are in the Spanish page, step by step: [docs/es/features/desk.md](../es/features/desk.md). The YAML is the same in both languages.
 
 ## What it does not do
 
